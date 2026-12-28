@@ -28,3 +28,65 @@ test("CUDA and C++ quoted includes",()=>{
 test("paths outside root remain unresolved",()=>{
   assert.deepEqual(scan({"a.js":"import '../b'","b.js":""}).get("a.js").missing,["../b"]);
 });
+
+test("strings, templates, regex examples and object methods are not imports",()=>{
+  const graph=scan({"a.js":String.raw`
+    const example = "import './fake'";
+    const quoted = 'it\'s require("./fake")';
+    const pattern = /import '.\/fake'/;
+    obj.require('./fake');
+    obj.import('./fake');
+    const template = ` + "`import './fake'`" + `;
+    import './real';
+  `,"real.js":""});
+  assert.deepEqual(graph.get("a.js").imports,["real.js"]);
+  assert.deepEqual(graph.get("a.js").missing,[]);
+});
+
+test("multiline type exports, comments and dynamic import options",()=>{
+  const g=scan({"a.ts":`
+    export type { Foo }
+      from /* local */ "./foo.js";
+    import("./other", {with: {type:"json"}});
+    require(/* webpack */ "./dir");
+  `,"foo.ts":"","other.js":"","dir/index.jsx":""});
+  assert.deepEqual(g.get("a.ts").imports,["foo.ts","other.js","dir/index.jsx"]);
+});
+
+test("directory imports can point to the root index",()=>{
+  const g=scan({"index.js":"","src/x.js":"import '..'; import '.';","src/index.js":""});
+  assert.deepEqual(g.get("src/x.js").imports,["index.js","src/index.js"]);
+});
+
+test("explicit paths win and missing files stay unresolved",()=>{
+  const g=scan({"A.JS":"import './b.js'; import './missing.js'","b.js":"","b.ts":""});
+  assert.deepEqual(g.get("A.JS").imports,["b.js"]);
+  assert.deepEqual(g.get("A.JS").missing,["./missing.js"]);
+});
+
+test("quoted includes ignore raw strings and respect local precedence",()=>{
+  const g=scan({"src/main.cpp":'auto s=R"tag(\n#include "fake.h"\n)tag";\n#include "x.h"\n#include "sub\\y.h"',
+    "src/x.h":"","include/x.h":"","include/sub/y.h":""});
+  assert.deepEqual(g.get("src/main.cpp").imports,["src/x.h","include/sub/y.h"]);
+  assert.deepEqual(g.get("src/main.cpp").missing,[]);
+});
+
+test("RepoScope's own demo and fixtures do not create phantom edges",()=>{
+  const fs=require("node:fs");
+  const files=["app.js","scope.js","scope.test.js"];
+  const graph=analyze(files.map(name=>[name,fs.readFileSync(__dirname+"/"+name,"utf8")]));
+  assert.deepEqual([...graph.values()].flatMap(f=>f.missing),[]);
+  assert.deepEqual(graph.get("scope.js").users,["scope.test.js"]);
+});
+
+test("computed paths are skipped and duplicate links collapse",()=>{
+  const graph=scan({"a.js":"require('./prefix'+name); import('./x'); require('./x.js')","x.js":""});
+  assert.deepEqual(graph.get("a.js").missing,[]);
+  assert.deepEqual(graph.get("a.js").imports,["x.js"]);
+});
+
+test("impact records a shortest next step when routes differ",()=>{
+  const g=scan({"main.js":"import './long'; import './short'","long.js":"import './short'",
+    "short.js":"import './leaf'","leaf.js":""});
+  assert.equal(impact(g,"leaf.js").get("main.js"),"short.js");
+});

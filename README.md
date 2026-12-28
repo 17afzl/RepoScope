@@ -59,7 +59,7 @@ Open `index.html` in a recent Chrome or Edge browser. No build step, package ins
 
 **Folder limits** are 2,000 supported files and 25 MB total. RepoScope skips `node_modules`, `.git`, `dist`, `build`, `vendor`, `coverage`, and `.next`. Selecting a smaller folder excludes everything outside it.
 
-**Check unresolved references** below the selected file. The scanner uses text patterns and can mistake strings for imports or miss computed paths, aliases, and multiline syntax. It does not evaluate compiler flags or conditional compilation. Even with zero unresolved references, the graph can be incomplete. Use it to plan tests and confirm results with your build.
+**Check unresolved references** below the selected file. The scanner skips ordinary quoted examples, comments, and template literals. It can miss imports inside template expressions, computed paths, aliases, and unusual syntax. Complex regular expressions and nested templates can still confuse it. It does not evaluate compiler flags or conditional compilation. Even with zero unresolved references, the graph can be incomplete. Use it to plan tests and confirm results with your build.
 
 ## Architecture
 
@@ -78,6 +78,16 @@ flowchart TD
 [app.js](app.js) handles folder selection, search, SVG rendering, and downloads. [index.html](index.html) and [style.css](style.css) define the interface.
 
 [scope.js](scope.js) builds forward links (`imports`) and reverse links (`users`). For each selection, a breadth-first search follows reverse links and visits each dependent once, even in cycles. Each **via** label shows the next file on one shortest path back to the selection. A query takes **O(V + E)** time for the reachable files and links.
+
+### Follow one file through the engine
+
+1. `analyze(files)` registers each path before reading references, so input order does not affect whether a target exists.
+2. `jsReferences()` reads tokens. For example, `import "./cart"` creates a reference, while a string containing that example does not. For C, C++ and CUDA, `includes()` looks for quoted headers.
+3. `normalize()` removes dot segments and rejects paths above the project. `resolve()` checks the exact file first, then tries language-specific alternatives. Directory imports such as `..` can resolve to the root index.
+4. For each match, `analyze()` records the target in the caller's `imports` and the caller in the target's `users`. Unmatched references go in `missing`.
+5. `impact()` starts at the selected file. JavaScript Map iteration visits new entries in insertion order, so direct users are processed first. Recording each path once prevents loops and preserves a shortest route.
+
+To check the result locally, scan RepoScope itself. The three JavaScript files should have one detected link (`scope.test.js` imports `scope.js`) and zero unresolved references. The HTML script relationship remains outside the scan.
 
 ## Development roadmap
 
