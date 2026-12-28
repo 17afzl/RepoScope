@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RepoScope · Dependency explorer</title>
+<link rel="stylesheet" href="style.css">
+<header><svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#b9f582"/><path d="M11 10v16c0-11 14-4 14-16" stroke="#132117" stroke-width="2.5" fill="none"/><g fill="#132117"><circle cx="11" cy="10" r="3.5"/><circle cx="11" cy="26" r="3.5"/><circle cx="25" cy="10" r="3.5"/></g></svg>
+<strong>RepoScope</strong><span class="privacy">Local analysis · No uploads</span>
+<button id="demo">Demo</button><button id="open" class="primary">＋ Open folder</button>
+<input hidden id="folder" type="file" webkitdirectory multiple></header>
+<main>
+<div class="row"><h1 id="name"></h1><span id="tag"></span><button id="save">↓ Export JSON</button></div>
+<p role="status" id="status"></p>
+<div class="workspace">
+<aside><h2>Source files</h2><input id="search" type="search" placeholder="Search paths…" aria-label="Search files"><div id="files"></div></aside>
+<section><div class="row"><h2>Dependency map</h2><small id="lines"></small></div>
+<div class="map"><svg id="map" role="group" aria-label="Direct imports from left to right"></svg></div>
+<div id="impact"></div></section>
+</div>
+<footer>Choose a folder containing JavaScript, TypeScript, C, C++ or CUDA. Arrows point from each file to the file it imports. Results are estimates.</footer>
+</main>
+<script src="scope.js"></script><script src="app.js"></script>
+</html>

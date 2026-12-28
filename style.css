@@ -1,0 +1,36 @@
+*{box-sizing:border-box}
+body{background:#0b0e12;color:#edf0f5;font:15px system-ui;margin:0}
+header,.row{display:flex;align-items:center;gap:12px}
+header{padding:18px 5%;border-bottom:1px solid #252b34;background:#101319}
+strong{font-size:21px;letter-spacing:-.7px}
+.privacy,small,footer,p{color:#99a5b7;font-size:13px}
+.privacy{margin-left:auto}
+button,input{font:inherit;color:inherit;background:#1a2029;border:1px solid #313a45;border-radius:8px;padding:9px 14px}
+button{cursor:pointer;font-size:14px}
+button:hover{border-color:#b9f582}
+.primary{background:#b9f582;color:#101812;font-weight:650}
+main{width:90%;max-width:1460px;margin:32px auto}
+h1,h2{margin:0;letter-spacing:-.03em}
+h1{font-size:26px;overflow-wrap:anywhere}
+h2{font-size:17px}
+#save,small{margin-left:auto}
+#tag{color:#b9f582;font-size:12px}
+#status{margin:8px 0 23px}
+.workspace{display:grid;grid-template-columns:clamp(230px,22%,330px) minmax(0,1fr);gap:18px}
+aside,section{background:#12161d;border:1px solid #29313b;border-radius:14px;overflow:hidden}
+aside,section>.row,#impact{padding:20px}
+input{width:100%;margin:18px 0}
+#files{max-height:62vh;overflow:auto}
+#files button{display:block;width:100%;text-align:left;background:none;border:1px solid transparent;padding:10px;font:14px monospace;overflow-wrap:anywhere}
+#files button[aria-current=true]{background:#203126;color:#b9f582;border-color:#416040}
+button span{display:block;color:#93a1b4;font:12px system-ui;margin-top:3px}
+.map{overflow:auto;max-height:60vh;border-block:1px solid #29313b;background:radial-gradient(#252c36 1px,transparent 1px) 0 0/19px 19px #0e1218}
+#map{display:block;min-width:730px;width:100%}
+g[role]{cursor:pointer}
+g[role]:hover rect,g[role]:focus rect{stroke:white}
+#impact button{margin:4px 6px 4px 0;font:13px monospace;overflow-wrap:anywhere;text-align:left}
+#impact b{color:#b9f582}
+details{margin-top:14px;color:#edc384;overflow-wrap:anywhere}
+summary{cursor:pointer}
+footer{padding:18px 0;line-height:1.6}
+@media(max-width:850px){.workspace{grid-template-columns:100%}#files{max-height:160px}.privacy{display:none}#demo{margin-left:auto}header,.row{flex-wrap:wrap;gap:6px}button{padding:8px}main{margin:18px auto}}
