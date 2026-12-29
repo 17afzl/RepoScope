@@ -147,3 +147,10 @@ test("async scan matches synchronous results and respects cancellation",async()=
   assert.deepEqual(await analyzeAsync(files,{},()=>false),analyze(files));
   assert.equal(await analyzeAsync(files,{},()=>true),undefined);
 });
+test("overview includes isolated files, cycles and shared dependencies once",()=>{
+  const graph=scan({"a.js":"import './b'; import './c'","b.js":"import './c'",
+    "c.js":"","alone.js":"","x.js":"import './y'","y.js":"import './x'","self.js":"import './self'"});
+  const columns=require("./scope.js").layers(graph);
+  assert.deepEqual(columns.flat().sort(),[...graph.keys()].sort());
+  assert.ok(columns[2].includes("c.js"));
+});

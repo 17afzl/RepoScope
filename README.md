@@ -13,6 +13,10 @@ The demo uses a third-party preview service. Choose **Open the page** if prompte
 
 ## Read the map
 
+Click the **RepoScope logo** to go home. Choose **Open folder** or **Demo** to load a project, or **Resume** to return to the current map with your selection and search intact.
+
+Choose **All files** to see every scanned file and resolved connection together. Arrows point from each importer to its dependency. Use **+** and **−** to zoom, scroll to move around, and choose **Fit** to see the whole project again. Select any node to inspect its direct connections and impact. Missing targets are listed under **unresolved references**.
+
 In the sample store, `cart.ts` sits between two pages, a test, and the utilities that calculate totals. Arrows run from each file to the file it imports.
 
 1. Select **money.ts** on the right. Only `cart.ts` imports it directly.

@@ -221,6 +221,31 @@ const Scope = (() => {
     }
     return [];
   }
-  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs};
+  // Place files after their importers. When only cycles remain, start
+  // another traversal and keep every back edge for the renderer.
+  function layers(graph) {
+    const remaining=new Map(), depth=new Map(), queue=[], columns=[];
+    for (const [path,file] of graph) {
+      remaining.set(path,file.users.length);
+      if (!file.users.length) queue.push(path);
+    }
+    let head=0;
+    while (remaining.size) {
+      if (head===queue.length) queue.push(remaining.keys().next().value);
+      const path=queue[head++];
+      remaining.delete(path);
+      const level=depth.get(path)||0;
+      (columns[level]??=[]).push(path);
+      for (const target of graph.get(path).imports) {
+        if (!remaining.has(target)) continue;
+        depth.set(target,Math.max(depth.get(target)||0,level+1));
+        const n=remaining.get(target)-1;
+        remaining.set(target,n);
+        if (!n) queue.push(target);
+      }
+    }
+    return columns;
+  }
+  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers};
 })();
 if (typeof module !== "undefined") module.exports = Scope;

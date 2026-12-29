@@ -51,3 +51,21 @@ textarea{display:block;width:100%;margin-bottom:10px;resize:vertical;padding:10p
 .route{color:#90baff;margin:6px 0 12px}
 .route button:last-child{color:#b9f582}
 #impact button{max-width:100%}
+.switch{display:flex;gap:3px;background:#0b0e12;border-radius:10px;padding:3px}
+.switch button,#overview button{padding:6px 10px;font-size:13px}
+.switch button{background:transparent;border-color:transparent;color:#aab8ca}
+.switch button[aria-pressed=true]{background:#233626;color:#b9f582}
+#overview .row{padding:0 20px 14px;color:#aab8ca;font-size:13px;gap:6px}
+#less{margin-left:auto}
+#network{display:block;margin:auto;font:14px monospace;text-anchor:middle}
+#overview .map{height:clamp(290px,52vh,620px);display:grid}
+section>.row{flex-wrap:wrap}
+#home{display:flex;align-items:center;gap:12px;padding:0;background:none;border:0}
+#home:hover,#resume{color:#b9f582}
+#welcome{text-align:center;padding:clamp(48px,14vh,165px) 16px;background:radial-gradient(ellipse at top,#17291f,transparent 70%);border:1px solid #29313b;border-radius:18px}
+#welcome h1{font-size:clamp(32px,5vw,58px);line-height:1.1}
+#welcome p{font-size:16px;line-height:1.6}
+#actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin:32px 0}
+#actions button{margin:0;padding:12px 24px;font-size:16px}
+#resume{margin-top:16px;overflow-wrap:anywhere;max-width:100%;background:transparent}
+#greeting:focus,#name:focus{outline:none}
