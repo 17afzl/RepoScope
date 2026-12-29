@@ -16,7 +16,7 @@ const Scope = (() => {
 
   // Consume whole literals before looking for keywords. Keep quoted paths as
   // tokens so a real import can still use them, even across comments.
-  function jsReferences(source) {
+  function jsReferences(source, aliases) {
     const tokens = /\/\/[^\n\r]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|`(?:\\[\s\S]|[^`\\])*`|[\w$]+|[^\s]/g;
     const regexLiteral = /\/(?:\\.|[^/\\[\r\n]|\[(?:\\.|[^\]\\\r\n])*\])+\/[a-z]*/y;
     const refs = [];
@@ -44,7 +44,7 @@ const Scope = (() => {
       if (quoted) {
         const path = token.slice(1,-1);
         pending = null;
-        if (/^\.\.?(?:\/|$)/.test(path)) {
+        if (/^\.\.?(?:\/|$)/.test(path) || aliases.some(a=>matches(a,path))) {
           if (state === "import" || state === "from") refs.push(path);
           if (state === "call") pending = path;
         }
@@ -74,16 +74,65 @@ const Scope = (() => {
     return refs;
   }
 
-  function resolve(graph, path, ref, js) {
-    if (!js) ref = ref.replaceAll("\\","/");
-    if (/^(?:\/|[A-Za-z]:)/.test(ref)) return;
-    const dir = path.slice(0,path.lastIndexOf("/")+1);
-    const base = normalize(dir+ref);
-    if (base === null) return;
-    if (graph.has(base)) return base;
+  function local(path) {
+    return typeof path==="string" && path.length>0 && !/^(?:[/\\]|[A-Za-z]:)/.test(path);
+  }
+
+  function includeDirs(input) {
+    return [...new Set(input.map(path=>{
+      const dir=local(path) ? normalize(path.replaceAll("\\","/")) : null;
+      if (dir===null) throw Error("Use include directories inside the project, such as libs/include.");
+      return dir;
+    }))];
+  }
+
+  function parseConfig(text) {
+    // Preserve strings when removing JSONC comments and trailing commas.
+    const json=text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g,
+      token=>token.startsWith('"') ? token : " ")
+      .replace(/"(?:\\.|[^"\\])*"|,(?=\s*[}\]])/g,token=>token===","?"":token);
+    const config=JSON.parse(json.trim());
+    const {paths={},baseUrl="."}=config.compilerOptions || {};
+    const root=includeDirs([baseUrl])[0];
+    if (!paths || typeof paths!=="object" || Array.isArray(paths)) throw Error("Invalid paths");
+    return Object.entries(paths).map(([pattern,targets])=>{
+      const [prefix,suffix,...extra]=pattern.split("*");
+      if (!pattern || extra.length || !Array.isArray(targets) || !targets.length ||
+          targets.some(t=>!local(t) || t.split("*").length>2)) throw Error("Invalid alias");
+      return {prefix,suffix,targets:targets.map(t=>(root?root+"/":"")+t.replaceAll("\\","/"))};
+    }).sort((a,b)=>Number(a.suffix!==undefined)-Number(b.suffix!==undefined) || b.prefix.length-a.prefix.length);
+  }
+
+  function matches({prefix,suffix},ref) {
+    return suffix===undefined ? ref===prefix :
+      ref.startsWith(prefix) && ref.endsWith(suffix) && ref.length>=prefix.length+suffix.length;
+  }
+
+  function resolve(graph,path,ref,js,aliases,dirs) {
+    const dir=path.slice(0,path.lastIndexOf("/")+1);
     if (!js) {
-      return [normalize(ref),normalize("include/"+ref)].find(name=>graph.has(name));
+      if (!local(ref)) return;
+      ref=ref.replaceAll("\\","/");
+      for (const prefix of [dir,...dirs,"","include/"]) {
+        const candidate=normalize(prefix+ref);
+        if (graph.has(candidate)) return candidate;
+      }
+      return;
     }
+    if (/^\.\.?(?:\/|$)/.test(ref)) return resolveJS(graph,dir+ref);
+    const alias=aliases.find(a=>matches(a,ref));
+    if (!alias) return;
+    const capture=ref.slice(alias.prefix.length,ref.length-(alias.suffix||"").length);
+    for (const target of alias.targets) {
+      const match=resolveJS(graph,target.replace("*",()=>capture));
+      if (match) return match;
+    }
+  }
+
+  function resolveJS(graph,ref) {
+    const base=normalize(ref);
+    if (base===null) return;
+    if (graph.has(base)) return base;
     if (base.endsWith(".js")) {
       for (const ext of [".ts",".tsx"]) {
         const candidate = base.slice(0,-3)+ext;
@@ -99,7 +148,8 @@ const Scope = (() => {
     }
   }
 
-  function analyze(files) {
+  function* scan(files,{aliases=[],directories=[]}={}) {
+    const dirs=includeDirs(directories).map(d=>d?d+"/":"");
     const graph = new Map();
     for (const [path, content] of files) {
       graph.set(path, {path, lines:content ? content.split(/\n/).length - Number(content.endsWith("\n")) : 0,
@@ -108,15 +158,18 @@ const Scope = (() => {
     for (const [path, source] of files) {
       const file = graph.get(path);
       const js = extensions.some(ext=>path.toLowerCase().endsWith(ext));
-      const refs = js ? jsReferences(source) : includes(source);
+      const refs = js ? jsReferences(source,aliases) : includes(source);
+      const seen=new Set();
       for (const ref of new Set(refs)) {
-        const target = resolve(graph,path,ref,js);
+        const target = resolve(graph,path,ref,js,aliases,dirs);
         if (!target) file.missing.push(ref);
-        else if (!file.imports.includes(target)) {
+        else if (!seen.has(target)) {
+          seen.add(target);
           file.imports.push(target);
           graph.get(target).users.push(path);
         }
       }
+      yield;
     }
     return graph;
   }
@@ -132,6 +185,42 @@ const Scope = (() => {
     previous.delete(path);
     return previous;
   }
-  return {analyze, impact, supported};
+  function analyze(files,options) {
+    const steps=scan(files,options);
+    let step;
+    do { step=steps.next(); } while (!step.done);
+    return step.value;
+  }
+
+  async function analyzeAsync(files,options,cancelled) {
+    const steps=scan(files,options);
+    while (!cancelled()) {
+      const start=performance.now();
+      do {
+        const step=steps.next();
+        if (step.done) return step.value;
+      } while (performance.now()-start<12);
+      await new Promise(resolve=>setTimeout(resolve,0));
+    }
+  }
+
+  function route(previous,user) {
+    const paths=[user];
+    while (previous.has(user)) {
+      user=previous.get(user);
+      paths.push(user);
+    }
+    return paths;
+  }
+
+  function cycle(graph,path,previous) {
+    const imports=new Set(graph.get(path).imports);
+    if (imports.has(path)) return [path,path];
+    for (const user of previous.keys()) {
+      if (imports.has(user)) return [path,...route(previous,user)];
+    }
+    return [];
+  }
+  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs};
 })();
 if (typeof module !== "undefined") module.exports = Scope;

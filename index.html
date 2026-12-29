@@ -11,6 +11,18 @@
 <main>
 <div class="row"><h1 id="name"></h1><span id="tag"></span><button id="save">↓ Export JSON</button></div>
 <p role="status" id="status"></p>
+<div class="tools">
+<details id="settings"><summary>Resolution settings</summary>
+<p id="config"></p>
+<form id="options"><label for="dirs">C / C++ / CUDA include directories</label>
+<p>One folder per line, relative to the project root. Local headers take priority.</p>
+<textarea id="dirs" rows="3" placeholder="libs/include" spellcheck="false"></textarea>
+<button type="submit">Apply &amp; rescan</button></form></details>
+<details id="issues"><summary id="issueCount">Unresolved references</summary>
+<input id="filter" type="search" aria-label="Search unresolved references" placeholder="Search by file or missing path">
+<div id="results"></div></details>
+</div>
+<p role="status" id="notice"></p>
 <div class="workspace">
 <aside><h2>Source files</h2><input id="search" type="search" placeholder="Search paths…" aria-label="Search files"><div id="files"></div></aside>
 <section><div class="row"><h2>Dependency map</h2><small id="lines"></small></div>

@@ -1,6 +1,6 @@
 "use strict";
 const $ = id=>document.getElementById(id);
-let graph, selected, version=0;
+let graph, selected, project, version=0;
 function button(label,path) {
   const b=document.createElement("button");
   b.textContent=label;
@@ -62,6 +62,43 @@ function draw(file) {
   svg.parentElement.scrollTop=(svg.parentElement.scrollHeight-svg.parentElement.clientHeight)/2;
   svg.parentElement.scrollLeft=(svg.parentElement.scrollWidth-svg.parentElement.clientWidth)/2;
 }
+function showRoute(paths) {
+  const row=document.createElement("div");
+  row.className="route";
+  for(const path of paths) {
+    if(row.childElementCount) row.append(" → ");
+    row.append(button(path,path));
+  }
+  return row;
+}
+function diagnostics(limit=100) {
+  const query=$("filter").value.trim().toLowerCase();
+  const results=$("results");
+  results.replaceChildren();
+  let total=0;
+  for(const file of graph.values()) {
+    for(const ref of file.missing) {
+      if(![file.path,ref].some(s=>s.toLowerCase().includes(query))) continue;
+      if(++total>limit) continue;
+      const item=button(file.path+" → "+ref,file.path);
+      item.onclick=()=>{
+        $("issues").open=false;
+        $("search").value="";
+        select(file.path);
+        $("impact").querySelector("details").open=true;
+        $("impact").scrollIntoView({block:"nearest"});
+      };
+      results.append(item);
+    }
+  }
+  if(!total) results.append(query?"No matches":"No unresolved references detected");
+  if(total>limit) {
+    const more=document.createElement("button");
+    more.textContent="Show more ("+limit+" of "+total+")";
+    more.onclick=()=>diagnostics(limit+100);
+    results.append(more);
+  }
+}
 function select(path) {
   selected=path;
   const file=graph.get(path);
@@ -76,40 +113,94 @@ function select(path) {
   info.textContent=affected.size+" potential dependents · "+direct+" direct · "+(affected.size-direct)+" indirect";
   const box=$("impact");
   box.replaceChildren(title,info);
-  for(const [user,next] of affected) {
-    box.append(button(user+(next===path?"":" via "+next),user));
-  }
+
   if(file.missing.length) {
     const details=document.createElement("details"), summary=document.createElement("summary");
     summary.textContent=file.missing.length+" unresolved in this file";
     details.append(summary,file.missing.join(", "));
     box.append(details);
   }
+  const loop=Scope.cycle(graph,path,affected);
+  if(loop.length) box.append("Circular dependency",showRoute(loop));
+  for(const [user,next] of affected) {
+    if(next===path) {
+      box.append(button(user,user));
+      continue;
+    }
+    const details=document.createElement("details"), summary=document.createElement("summary");
+    summary.textContent=user+" via "+next;
+    details.append(summary);
+    details.ontoggle=()=>{
+      if(details.open && details.childElementCount===1) details.append(showRoute(Scope.route(affected,user)));
+    };
+    box.append(details);
+  }
 }
-function load(name,files,demo=false) {
-  graph=Scope.analyze(files);
+function display(data,result,keep=false) {
+  project=data;
+  graph=result;
   const nodes=[...graph.values()].sort((a,b)=>b.users.length-a.users.length);
-  $("name").textContent=name;
-  $("tag").textContent=demo?"DEMO":"LOCAL";
-  $("status").textContent=nodes.length+" files · "+nodes.reduce((n,f)=>n+f.imports.length,0)+" connections · "+nodes.reduce((n,f)=>n+f.missing.length,0)+" unresolved references";
-  $("search").value="";
-  select(nodes[0].path);
+  const missing=nodes.reduce((n,f)=>n+f.missing.length,0);
+  $("name").textContent=data.name;
+  $("tag").textContent=data.demo?"DEMO":"LOCAL";
+  const count=nodes.reduce((n,f)=>n+f.imports.length,0);
+  $("status").textContent=nodes.length+" files · "+count+(count===1?" connection":" connections")+" · "+data.aliases.length+" alias rules";
+  $("config").textContent=data.warning || (data.aliases.length ? data.aliases.length+" alias rules from root tsconfig.json" : "Add compilerOptions.paths to a root tsconfig.json to resolve aliases.");
+  $("notice").textContent=data.warning || "";
+  $("issueCount").textContent=missing+" unresolved references";
+  $("dirs").value=data.directories.join("\n");
+  if(!keep) {
+    $("filter").value=$("search").value="";
+    $("settings").open=$("issues").open=false;
+  }
+  diagnostics();
+  select(keep?selected:nodes[0].path);
 }
+async function run(data,id,keep=false) {
+  $("notice").textContent="Analyzing files…";
+  const result=await Scope.analyzeAsync(data.files,data,()=>id!==version);
+  if(id===version) display(data,result,keep);
+}
+$("filter").oninput=()=>diagnostics();
+$("options").onsubmit=async e=>{
+  e.preventDefault();
+  const id=++version;
+  try {
+    const directories=Scope.includeDirs($("dirs").value.split("\n").map(d=>d.trim()).filter(Boolean));
+    await run({...project,directories},id,true);
+  } catch(error) {
+    if(id===version) $("notice").textContent=error.message;
+  }
+};
 $("folder").onchange=async e=>{
   const id=++version;
-  const files=Array.from(e.target.files).filter(f=>Scope.supported.test(f.name)&&!/(^|\/)(node_modules|\.git|dist|build|vendor|coverage|\.next)\//.test(f.webkitRelativePath.split("/").slice(1).join("/")));
+  const entries=Array.from(e.target.files);
   e.target.value="";
-  if(!files.length || files.length>2000 || files.reduce((s,f)=>s+f.size,0)>25000000) {
-    return alert("Choose a folder with 1–2,000 supported files totaling at most 25 MB. The current map is unchanged.");
+  const relative=f=>f.webkitRelativePath.split("/").slice(1).join("/");
+  const config=entries.find(f=>relative(f)==="tsconfig.json");
+  const files=entries.filter(f=>Scope.supported.test(f.name)&&!/(^|\/)(node_modules|\.git|dist|build|vendor|coverage|\.next)\//.test(relative(f)));
+  if(!files.length || files.length>2000 || files.reduce((s,f)=>s+f.size,config?.size||0)>25000000) {
+    $("notice").textContent="Choose 1–2,000 source files within 25 MB including tsconfig.json. Map unchanged.";
+    return;
   }
+  $("notice").textContent="Reading files…";
   try {
-    const contents=new Map();
-    for(const f of files.sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath))) {
-      if(id!==version) return;
-      contents.set(f.webkitRelativePath.split("/").slice(1).join("/"),await f.text());
+    const data={name:files[0].webkitRelativePath.split("/")[0],files:new Map(),aliases:[],directories:[]};
+    if(config) {
+      try { data.aliases=Scope.parseConfig(await config.text()); }
+      catch { data.warning="Could not parse root tsconfig.json. Aliases were skipped."; }
     }
-    if(id===version) load(files[0].webkitRelativePath.split("/")[0],contents);
-  } catch {alert("Could not read the folder. Check access and try again.")}
+    files.sort((a,b)=>a.webkitRelativePath.localeCompare(b.webkitRelativePath));
+    for(let i=0;i<files.length;i+=24) {
+      if(id!==version) return;
+      const batch=files.slice(i,i+24);
+      const texts=await Promise.all(batch.map(f=>f.text()));
+      batch.forEach((f,j)=>data.files.set(relative(f),texts[j]));
+    }
+    if(id===version) await run(data,id);
+  } catch {
+    if(id===version) $("notice").textContent="Could not read or analyze this folder. Check access and try again.";
+  }
 };
 $("open").onclick=()=>$("folder").click();
 $("search").oninput=list;
@@ -122,7 +213,7 @@ $("save").onclick=()=>{
 };
 $("demo").onclick=()=>{
   version++;
-  load("orbit-store",new Map([
+  const files=new Map([
     ["src/cart.ts",'import { money } from "./lib/money";\nimport { tax } from "./lib/tax";\nexport const total = n => money(n + tax(n));'],
     ["src/lib/money.ts","export const money = n => n.toFixed(2);"],
     ["src/lib/tax.ts","export const tax = n => n * 0.19;"],
@@ -130,6 +221,7 @@ $("demo").onclick=()=>{
     ["src/pages/Basket.tsx",'import { total } from "../cart";'],
     ["tests/cart.test.ts",'import { total } from "../src/cart";'],
     ["src/main.tsx",'import "./pages/Checkout";\nimport "./pages/Basket";']
-  ]),true);
+  ]);
+  display({name:"orbit-store",demo:true,files,aliases:[],directories:[]},Scope.analyze(files));
 };
 $("demo").click();

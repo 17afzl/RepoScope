@@ -17,7 +17,7 @@ In the sample store, `cart.ts` sits between two pages, a test, and the utilities
 
 1. Select **money.ts** on the right. Only `cart.ts` imports it directly.
 2. Look below the map. **Five files** depend on the formatter. Checkout, Basket, the cart test, and the app entry point all reach it through the cart.
-3. Select **main.tsx** in the results to see how both pages connect to the entry point. RepoScope counts that file once even though two paths reach it.
+3. Expand **src/main.tsx** below the map to see a complete shortest route. Select any file on that route to center the map on it. RepoScope counts that file once even though two paths reach it.
 
 <details>
 <summary>See the five dependents of money.ts</summary>
@@ -42,6 +42,28 @@ Open `index.html` in a recent Chrome or Edge browser. No build step, package ins
 - Choose **Export JSON** to save the full graph as `reposcope.json`. It includes paths, line counts, imports, reverse links, and unresolved references. Review private filenames before sharing.
 - Choose **Demo** to return to the sample store.
 
+## Configure resolution
+
+RepoScope reads `compilerOptions.paths` from the selected folder's root `tsconfig.json`. This example maps `@/money` to `src/lib/money.ts` and `store` to `src/state/index.ts`.
+
+```json
+{
+  "compilerOptions": {
+    "baseUrl": "./src",
+    "paths": {
+      "@/*": ["lib/*"],
+      "store": ["state"]
+    }
+  }
+}
+```
+
+Exact aliases win, followed by the longest matching prefix with one wildcard. Targets are tried in array order. Comments and trailing commas are accepted. Nested configs, inherited settings, and bare imports resolved solely by `baseUrl` are skipped. Unmatched packages are ignored. A catch-all `*` rule can flag external packages as missing.
+
+For quoted headers, open **Resolution settings** and enter one project-relative directory per line, such as `third_party/include`. Choose **Apply & rescan**. Search order is the source file's directory, your directories in order, the project root, then `include/`. Settings reset on opening another folder or the demo. Rescanning uses the in-memory copy. Reopen the folder after editing files on disk.
+
+Open **unresolved references** to search the whole project by source file or missing path. Select a result to inspect its importer. If the selected file participates in a cycle, the impact panel shows one shortest loop through it.
+
 ## Real-world examples
 
 | Change | What to check |
@@ -54,12 +76,12 @@ Open `index.html` in a recent Chrome or Edge browser. No build step, package ins
 
 | Source files | What RepoScope follows |
 | --- | --- |
-| JS, JSX, MJS, CJS, TS, TSX | Relative static imports, re-exports, and literal paths in `require()` and `import()`. Resolution checks file extensions, directory indexes, and TypeScript alternatives for `.js` paths. |
-| C, C++, CUDA and headers | Quoted includes relative to the importing file, the project root, or the root `include/` directory. |
+| JS, JSX, MJS, CJS, TS, TSX | Relative and mapped static imports, re-exports, and literal paths in `require()` and `import()`. Resolution checks file extensions, directory indexes, and TypeScript alternatives for `.js` paths. |
+| C, C++, CUDA and headers | Quoted includes relative to the importing file, configured directories, the project root, or the root `include/` directory. |
 
-**Folder limits** are 2,000 supported files and 25 MB total. RepoScope skips `node_modules`, `.git`, `dist`, `build`, `vendor`, `coverage`, and `.next`. Selecting a smaller folder excludes everything outside it.
+**Folder limits** are 2,000 supported files and 25 MB total including the root `tsconfig.json`. RepoScope skips `node_modules`, `.git`, `dist`, `build`, `vendor`, `coverage`, and `.next`. Selecting a smaller folder excludes everything outside it.
 
-**Check unresolved references** below the selected file. The scanner skips ordinary quoted examples, comments, and template literals. It can miss imports inside template expressions, computed paths, aliases, and unusual syntax. Complex regular expressions and nested templates can still confuse it. It does not evaluate compiler flags or conditional compilation. Even with zero unresolved references, the graph can be incomplete. Use it to plan tests and confirm results with your build.
+**Check unresolved references** below the selected file. The scanner skips ordinary quoted examples, comments, and template literals. It can miss imports inside template expressions, computed paths, unconfigured aliases, and unusual syntax. Complex regular expressions and nested templates can still confuse it. It does not evaluate compiler flags or conditional compilation. Even with zero unresolved references, the graph can be incomplete. Use it to plan tests and confirm results with your build.
 
 ## Architecture
 
@@ -77,7 +99,7 @@ flowchart TD
 
 [app.js](app.js) handles folder selection, search, SVG rendering, and downloads. [index.html](index.html) and [style.css](style.css) define the interface.
 
-[scope.js](scope.js) builds forward links (`imports`) and reverse links (`users`). For each selection, a breadth-first search follows reverse links and visits each dependent once, even in cycles. Each **via** label shows the next file on one shortest path back to the selection. A query takes **O(V + E)** time for the reachable files and links.
+[scope.js](scope.js) builds forward links (`imports`) and reverse links (`users`). For each selection, a breadth-first search follows reverse links and visits each dependent once, even in cycles. Expand a **via** label to reconstruct a shortest path on demand. A query takes **O(V + E)** time for the reachable files and links.
 
 ### Follow one file through the engine
 
@@ -91,11 +113,11 @@ To check the result locally, scan RepoScope itself. The three JavaScript files s
 
 ## Development roadmap
 
-These proposals are open for discussion in [Issues](https://github.com/17afzl/RepoScope/issues).
+Phase 2 adds configurable dependency resolution, full dependency paths, and searchable diagnostics.
 
-- [ ] **Resolution** — Support TypeScript path aliases and configurable C/C++ include directories.
-- [ ] **Navigation** — Show the full shortest path from a dependent to the selected file.
-- [ ] **Diagnostics** — Collect unresolved references across the project in one searchable view.
+- [x] **Resolution** — Support TypeScript path aliases and configurable C/C++ include directories.
+- [x] **Navigation** — Show the full shortest path from a dependent to the selected file.
+- [x] **Diagnostics** — Collect unresolved references across the project in one searchable view.
 - [ ] **Performance** — Benchmark scans near the folder limit and evaluate a Web Worker to keep the interface responsive.
 
 ## Release history

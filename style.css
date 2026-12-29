@@ -34,3 +34,20 @@ details{margin-top:14px;color:#edc384;overflow-wrap:anywhere}
 summary{cursor:pointer}
 footer{padding:18px 0;line-height:1.6}
 @media(max-width:850px){.workspace{grid-template-columns:100%}#files{max-height:160px}.privacy{display:none}#demo{margin-left:auto}header,.row{flex-wrap:wrap;gap:6px}button{padding:8px}main{margin:18px auto}}
+
+.tools{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.tools details{margin:0;border:1px solid #313a45;border-radius:9px;padding:10px 14px;color:#bed3ed;font-size:14px;max-width:100%}
+.tools details[open]{flex:1 1 380px;background:#12161d}
+.tools summary{font-weight:600}
+textarea{display:block;width:100%;margin-bottom:10px;resize:vertical;padding:10px;color:inherit;background:#0b0e12;border:1px solid #313a45;border-radius:6px}
+#results{max-height:230px;overflow:auto}
+#results button{display:block;text-align:left;width:100%;margin-bottom:5px;overflow-wrap:anywhere}
+#notice{color:#edc384}
+#notice:empty{display:none}
+#impact details{margin:8px 0}
+#impact details{line-height:1.6}
+#impact details:has(.route) summary{color:#90baff}
+#impact summary{padding:5px 0;font:13px monospace}
+.route{color:#90baff;margin:6px 0 12px}
+.route button:last-child{color:#b9f582}
+#impact button{max-width:100%}

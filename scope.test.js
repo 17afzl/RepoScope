@@ -90,3 +90,60 @@ test("impact records a shortest next step when routes differ",()=>{
     "short.js":"import './leaf'","leaf.js":""});
   assert.equal(impact(g,"leaf.js").get("main.js"),"short.js");
 });
+
+const {parseConfig,includeDirs,route,cycle,analyzeAsync}=require("./scope.js");
+
+test("JSONC mappings use baseUrl, ordered fallbacks, indexes and explicit js paths",()=>{
+  const aliases=parseConfig(`{
+    // comment
+    "compilerOptions":{"baseUrl":"./src", "paths":{
+      "@/*":["missing/*","lib/*",], /* fallback */
+      "store":["state"],
+    }},
+    "url":"https://example.test/a,}",
+  }`);
+  const g=analyze([["app.ts","import '@/util.js'; export * from 'store'; import('react'); require('@/gone')"],
+    ["src/lib/util.ts",""],["src/state/index.ts",""]],{aliases});
+  assert.deepEqual(g.get("app.ts").imports,["src/lib/util.ts","src/state/index.ts"]);
+  assert.deepEqual(g.get("app.ts").missing,["@/gone"]);
+  assert.deepEqual(g.get("src/lib/util.ts").users,["app.ts"]);
+});
+
+test("exact aliases precede the longest wildcard prefix, suffixes must match",()=>{
+  const aliases=parseConfig(JSON.stringify({compilerOptions:{paths:{
+    "@/*":["general/*"],"@/ui/*View":["ui/*"],"@/ui/XView":["exact"]
+  }}}));
+  const g=analyze([["a.ts","import '@/ui/XView'; import '@/ui/YView'; import '@/ui/Z'"],
+    ["exact.ts",""],["ui/Y.ts",""],["general/ui/Z.ts",""]],{aliases});
+  assert.deepEqual(g.get("a.ts").imports,["exact.ts","ui/Y.ts","general/ui/Z.ts"]);
+});
+
+test("bad mappings and outside paths cannot create links",()=>{
+  assert.throws(()=>parseConfig('{"compilerOptions":{"paths":{"a":"b"}}}'));
+  const aliases=parseConfig('{"compilerOptions":{"paths":{"a":["../b"]}}}');
+  assert.deepEqual(analyze([["x.ts","import 'a'"],["b.ts",""]],{aliases}).get("x.ts").missing,["a"]);
+  for(const dir of ["../private","C:\\src","/usr/include"]) assert.throws(()=>includeDirs([dir]));
+});
+
+test("quoted includes prefer local files then ordered directories then defaults",()=>{
+  const g=analyze([["src/a.cu",'#include "x.h"\n#include "y.h"\n#include "z.h"'],
+    ["src/x.h",""],["lib/inc/x.h",""],["lib/inc/y.h",""],["other/y.h",""],["y.h",""],["include/z.h",""]],
+    {directories:["lib\\inc","other"]});
+  assert.deepEqual(g.get("src/a.cu").imports,["src/x.h","lib/inc/y.h","include/z.h"]);
+});
+
+test("full route and shortest cycle through selection, including self links",()=>{
+  const g=scan({"a.js":"import './b'; import './c'","b.js":"import './c'","c.js":"import './a'",
+    "d.js":"import './b'","e.js":"import './e'"});
+  const paths=impact(g,"a.js");
+  assert.deepEqual(route(paths,"d.js"),["d.js","b.js","c.js","a.js"]);
+  assert.deepEqual(cycle(g,"a.js",paths),["a.js","c.js","a.js"]);
+  assert.deepEqual(cycle(g,"d.js",impact(g,"d.js")),[]);
+  assert.deepEqual(cycle(g,"e.js",impact(g,"e.js")),["e.js","e.js"]);
+});
+
+test("async scan matches synchronous results and respects cancellation",async()=>{
+  const files=new Map([["a.ts","import './b'"],["b.ts",""]]);
+  assert.deepEqual(await analyzeAsync(files,{},()=>false),analyze(files));
+  assert.equal(await analyzeAsync(files,{},()=>true),undefined);
+});
