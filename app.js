@@ -327,7 +327,8 @@ function showHome(active) {
   $("explorer").hidden=active;
   if(active) {
     $("actions").append($("open"),$("demo"));
-    $("resume").textContent="Resume "+project.name+" →";
+    $("resume").hidden=!project;
+    if(project) $("resume").textContent="Resume "+project.name+" →";
     $("welcome").append($("notice"));
     $("greeting").focus();
   } else {
@@ -463,4 +464,5 @@ $("demo").onclick=()=>{
   ]);
   display({name:"orbit-store",demo:true,files,aliases:[],directories:[]},Scope.analyze(files));
 };
-$("demo").click();
+if(new URLSearchParams(location.search).get("view")==="home") showHome(true);
+else $("demo").click();

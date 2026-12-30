@@ -5,9 +5,9 @@
 
 **Which files should you check before changing this one?** RepoScope maps imports and includes in a local project. Select a file to see its dependencies, the files that use it, and the tests that might need another run.
 
-[**Try the live demo**](https://raw.githack.com/17afzl/RepoScope/main/index.html) · [Run offline](#run-offline) · [Architecture](#architecture) · [Roadmap](#development-roadmap) · [Contribute](#contributing)
+[**Try the live demo**](https://raw.githack.com/17afzl/RepoScope/main/index.html?view=home) · [Run offline](#run-offline) · [Architecture](#architecture) · [Roadmap](#development-roadmap) · [Contribute](#contributing)
 
-The demo uses a third-party preview service. Choose **Open the page** if prompted and explore the built-in sample. For private projects, run a local copy offline.
+The live demo opens the RepoScope home screen. If the preview service prompts you, choose **Open the page**. Select **Demo** to explore the sample store. For private projects, run a local copy offline.
 
 ![RepoScope showing three files that import cart.ts and the two utilities it imports](docs/screenshots/cart.png)
 
