@@ -1,5 +1,5 @@
 "use strict";
-const Scope = (() => {
+function createScope() {
   const extensions = [".ts",".tsx",".js",".jsx",".mjs",".cjs"];
   const supported = /\.(?:[cm]?js|jsx|tsx?|c|cc|cpp|cxx|h|hh|hpp|hxx|cu|cuh)$/i;
 
@@ -246,6 +246,69 @@ const Scope = (() => {
     }
     return columns;
   }
-  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers};
-})();
+  function folders(graph) {
+    const groups=new Map();
+    const parent=path=>path.slice(0,path.lastIndexOf("/")+1)||"./";
+    for(const path of graph.keys()) {
+      const dir=parent(path);
+      if(!groups.has(dir)) groups.set(dir,{path:dir,files:[],imports:new Set(),users:new Set()});
+      groups.get(dir).files.push(path);
+    }
+    for(const [path,file] of graph) {
+      const from=parent(path);
+      for(const target of file.imports) {
+        const to=parent(target);
+        if(from===to) continue;
+        groups.get(from).imports.add(to);
+        groups.get(to).users.add(from);
+      }
+    }
+    for(const group of groups.values()) {
+      group.imports=[...group.imports];
+      group.users=[...group.users];
+    }
+    return groups;
+  }
+
+  // Iterative Kosaraju traversal. Only retain components that contain a loop.
+  function cycleGroups(graph) {
+    const visited=new Set(), order=[], groups=new Map();
+    for(const root of graph.keys()) {
+      if(visited.has(root)) continue;
+      visited.add(root);
+      const stack=[{path:root,index:0}];
+      while(stack.length) {
+        const top=stack.at(-1), edges=graph.get(top.path).imports;
+        if(top.index===edges.length) {
+          order.push(stack.pop().path);
+          continue;
+        }
+        const child=edges[top.index++];
+        if(!visited.has(child)) {
+          visited.add(child);
+          stack.push({path:child,index:0});
+        }
+      }
+    }
+    visited.clear();
+    for(const root of order.reverse()) {
+      if(visited.has(root)) continue;
+      const members=[root];
+      visited.add(root);
+      for(const path of members) {
+        for(const user of graph.get(path).users) {
+          if(visited.has(user)) continue;
+          visited.add(user);
+          members.push(user);
+        }
+      }
+      if(members.length>1 || graph.get(root).imports.includes(root)) {
+        for(const path of members) groups.set(path,root);
+      }
+    }
+    return groups;
+  }
+  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, folders, cycleGroups};
+}
+const Scope=createScope();
 if (typeof module !== "undefined") module.exports = Scope;

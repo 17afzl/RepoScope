@@ -30,6 +30,15 @@ In the sample store, `cart.ts` sits between two pages, a test, and the utilities
 
 </details>
 
+## Explore a large project
+
+Open **All files** to see counts for files, folders, lines, resolved links, isolated files and files in cycles. An isolated file has no detected incoming or outgoing links. A file can still be used by a build tool or another language that RepoScope skips.
+
+- Hover over a node or focus it with the keyboard to highlight its direct connections. Zoom in and drag the background to pan.
+- Choose **Group by folder** to combine files in the same directory. Each arrow represents one or more imports between two directories. Select a folder to list its files below the map, then select a file to inspect it.
+- Coral marks nodes and links that participate in a cycle. The last counter switches to cyclic folders in grouped mode. Two folders can point to each other through unrelated files, so switch back to files to confirm an actual import cycle.
+- **Save SVG** and **Save PNG** export the whole current map, including areas outside the viewport. For large diagrams prefer SVG. PNG output is scaled to about 16 megapixels and at most 8,192 pixels per side. Check filenames and folder names before sharing.
+
 ## Run offline
 
 [Download the ZIP](https://github.com/17afzl/RepoScope/archive/refs/heads/main.zip) and extract it, or clone the repository.
@@ -117,17 +126,22 @@ To check the result locally, scan RepoScope itself. The three JavaScript files s
 
 ## Development roadmap
 
-Phase 2 adds configurable dependency resolution, full dependency paths, and searchable diagnostics.
+Phase 3 builds on the Phase 2 dependency map.
 
 - [x] **Resolution** — Support TypeScript path aliases and configurable C/C++ include directories.
 - [x] **Navigation** — Show the full shortest path from a dependent to the selected file.
 - [x] **Diagnostics** — Collect unresolved references across the project in one searchable view.
-- [ ] **Performance** — Benchmark scans near the folder limit and evaluate a Web Worker to keep the interface responsive.
+- [x] **Overview** - Add folder grouping, project statistics, connection highlighting, cycle markers and drag-to-pan.
+- [x] **Export** - Save the current map as SVG or PNG.
+- [x] **Performance** - Scan local projects in a Web Worker, with a fallback that yields between files when a worker is unavailable. Graph rendering still runs on the main thread.
+- [ ] **Next** - Reduce rendering time and label overlap for dense maps.
 
 ## Release history
 
 | Date | Milestone | Changes |
 | --- | --- | --- |
+| 2026-12-30 | Phase 3 | Folder maps, project statistics, link highlighting, cycle markers, drag-to-pan, image export and background scans. |
+| 2026-12-29 | [Phase 2](https://github.com/17afzl/RepoScope/tree/aff02541b1515c56563e89c9f0b0dc45ab550f2f) | Alias and include settings, dependency paths, diagnostics, all-files map and welcome screen. |
 | 2026-12-28 | [Initial unversioned build](https://github.com/17afzl/RepoScope/tree/54f2a834c1c99554e790ddfd0b152a343f2681e6) | Local folder scanning, interactive map, impact analysis, JSON export, sample project, and automated tests. |
 
 [GitHub releases](https://github.com/17afzl/RepoScope/releases) · [Commit history](https://github.com/17afzl/RepoScope/commits/main/)

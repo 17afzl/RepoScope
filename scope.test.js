@@ -154,3 +154,36 @@ test("overview includes isolated files, cycles and shared dependencies once",()=
   assert.deepEqual(columns.flat().sort(),[...graph.keys()].sort());
   assert.ok(columns[2].includes("c.js"));
 });
+
+test("folder graph merges repeated edges, keeps root and ignores internal links",()=>{
+  const graph=scan({"main.js":"import './src/a'; import './src/b'",
+    "src/a.js":"import './b'","src/b.js":"","tests/single.js":""});
+  const folders=require("./scope.js").folders(graph);
+  assert.deepEqual(folders.get("./").imports,["src/"]);
+  assert.deepEqual(folders.get("src/").users,["./"]);
+  assert.deepEqual(folders.get("src/").imports,[]);
+  assert.deepEqual(folders.get("tests/").files,["tests/single.js"]);
+});
+
+test("separate loops stay distinct across a one-way bridge",()=>{
+  const graph=scan({"a.js":"import './b'","b.js":"import './a'; import './c'",
+    "c.js":"import './d'","d.js":"import './c'","e.js":"import './e'","f.js":"import './a'"});
+  const groups=require("./scope.js").cycleGroups(graph);
+  assert.equal(groups.size,5);
+  assert.equal(groups.get("a.js"),groups.get("b.js"));
+  assert.notEqual(groups.get("b.js"),groups.get("c.js"));
+  assert.ok(groups.has("e.js"));
+  assert.ok(!groups.has("f.js"));
+});
+
+test("folder loops do not imply file loops",()=>{
+  const {folders,cycleGroups}=require("./scope.js");
+  const graph=scan({"ui/page.ts":"import '../lib/a'","lib/a.ts":"import '../ui/text'","ui/text.ts":""});
+  assert.equal(cycleGroups(graph).size,0);
+  assert.equal(cycleGroups(folders(graph)).size,2);
+});
+
+test("full-size chain with a back edge identifies only loop members",()=>{
+  const files=Array.from({length:2000},(_,i)=>[i+".js","import './"+(i===1999?1500:i+1)+"'"]);
+  assert.equal(require("./scope.js").cycleGroups(analyze(files)).size,500);
+});

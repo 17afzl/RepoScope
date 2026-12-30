@@ -62,7 +62,10 @@ function draw(file) {
   svg.parentElement.scrollTop=(svg.parentElement.scrollHeight-svg.parentElement.clientHeight)/2;
   svg.parentElement.scrollLeft=(svg.parentElement.scrollWidth-svg.parentElement.clientWidth)/2;
 }
-function overview(active) {
+function overview(active,grouped=false) {
+  $("group").setAttribute("aria-pressed",String(grouped));
+  $("members").hidden=true;
+  $("members").replaceChildren();
   $("overview").hidden=!active;
   $("map").parentElement.hidden=active;
   $("impact").hidden=active;
@@ -75,7 +78,25 @@ function overview(active) {
   }
   const svg=$("network"), frame=svg.parentElement;
   svg.replaceChildren();
-  const columns=Scope.layers(graph);
+  const folders=Scope.folders(graph);
+  const model=grouped?folders:graph;
+  const loops=Scope.cycleGroups(model);
+  const columns=Scope.layers(model);
+  const files=[...graph.values()];
+  const metrics=[
+    ["Files",graph.size],["Folders",folders.size],
+    ["Lines",files.reduce((sum,f)=>sum+f.lines,0)],
+    ["Links",files.reduce((sum,f)=>sum+f.imports.length,0)],
+    ["Isolated",files.filter(f=>!f.users.length&&!f.imports.length).length],
+    [grouped?"Cyclic folders":"Cyclic files",loops.size]
+  ];
+  $("metrics").replaceChildren(...metrics.map(([label,value])=>{
+    const tile=document.createElement("div"), n=document.createElement("b");
+    n.textContent=value.toLocaleString();
+    tile.append(n,label);
+    return tile;
+  }));
+  svg.setAttribute("aria-label",grouped?"Folder dependencies":"All files and resolved imports");
   const width=columns.length*256, height=Math.max(...columns.map(c=>c.length))*82+84;
   svg.setAttribute("viewBox","0 0 "+width+" "+height);
   function make(tag,attrs,parent=svg,text="") {
@@ -85,15 +106,29 @@ function overview(active) {
     parent.append(el);
     return el;
   }
-  const marker=make("marker",{id:"arrow",viewBox:"0 0 10 10",refX:9,refY:5,
-    markerWidth:6,markerHeight:6,orient:"auto"},make("defs",{}));
-  make("path",{d:"M0 0 L10 5 L0 10 Z",fill:"#90baff"},marker);
+  const defs=make("defs",{});
+  for(const [id,fill] of [["arrow","#90baff"],["loop","#ff998b"]]) {
+    const marker=make("marker",{id,viewBox:"0 0 10 10",refX:9,refY:5,
+      markerWidth:6,markerHeight:6,orient:"auto"},defs);
+    make("path",{d:"M0 0 L10 5 L0 10 Z",fill},marker);
+  }
+  const edges=[], nodes=new Map();
+  function trace(path) {
+    const file=model.get(path);
+    const near=file && new Set([path,...file.imports,...file.users]);
+    for(const [key,node] of nodes) node.classList.toggle("muted",!!near&&!near.has(key));
+    for(const [from,to,edge] of edges) {
+      const linked=from===path||to===path;
+      edge.classList.toggle("muted",!!near&&!linked);
+      edge.classList.toggle("traced",linked);
+    }
+  }
   const points=new Map();
   columns.forEach((column,i)=>column.forEach((path,j)=>{
     points.set(path,{x:i*256+128,y:height/2+(j-(column.length-1)/2)*82});
   }));
   for(const [path,{x,y}] of points) {
-    for(const target of graph.get(path).imports) {
+    for(const target of model.get(path).imports) {
       const {x:u,y:v}=points.get(target);
       let d;
       if(path===target) d=`M${x-32} ${y-26} c0 -48 64 -48 64 0`;
@@ -102,22 +137,41 @@ function overview(active) {
         const lane=u>x?22:height-22;
         d=`M${x+94} ${y} Q${x+114} ${y} ${x+114} ${lane} H${u-114} Q${u-114} ${v} ${u-94} ${v}`;
       }
-      const edge=make("path",{d,fill:"none",stroke:"#90baff","stroke-width":1.8,"marker-end":"url(#arrow)"});
+      const loop=loops.has(path)&&loops.get(path)===loops.get(target);
+      const edge=make("path",{d,fill:"none",stroke:loop?"#ff998b":"#90baff","stroke-width":1.8,
+        "marker-end":loop?"url(#loop)":"url(#arrow)"});
+      edges.push([path,target,edge]);
       make("title",{},edge,path+" → "+target);
     }
   }
   for(const [path,{x,y}] of points) {
     const node=make("g",{role:"button",tabindex:0,"aria-label":path});
-    const color=path===selected?"#b9f582":"#c3d8fc";
+    nodes.set(path,node);
+    node.onmouseenter=node.onfocus=()=>trace(path);
+    node.onmouseleave=node.onblur=()=>trace();
+    const color=loops.has(path)?"#ff998b":path===selected?"#b9f582":"#c3d8fc";
     make("title",{},node,path);
     make("rect",{x:x-93,y:y-26,width:186,height:52,rx:9,
       fill:path===selected?"#233626":"#19212c",stroke:color},node);
     const short=s=>s.length>20?"…"+s.slice(-19):s;
     make("text",{x,y:y-2,fill:color},node,short(path.split("/").pop()));
     make("text",{x,y:y+15,fill:"#a7b3c2","font-size":12},node,short(path.slice(0,path.lastIndexOf("/")+1)||"./"));
-    node.onclick=()=>select(path);
+    if(grouped) {
+      const files=model.get(path).files;
+      const labels=node.querySelectorAll("text");
+      labels[0].textContent=short(path);
+      labels[1].textContent=files.length+(files.length===1?" file":" files");
+    }
+    node.onclick=()=>{
+      if(!grouped) return select(path);
+      const panel=$("members");
+      panel.hidden=false;
+      panel.replaceChildren(path,document.createElement("br"),
+        ...model.get(path).files.map(p=>button(p.split("/").pop(),p)));
+      panel.querySelector("button").focus();
+    };
     node.onkeydown=e=>{
-      if(["Enter"," "].includes(e.key)) { e.preventDefault(); select(path); $("focusFile").focus(); }
+      if(["Enter"," "].includes(e.key)) { e.preventDefault(); node.onclick(); if(!grouped) $("focusFile").focus(); }
     };
   }
   let scale=1;
@@ -137,7 +191,61 @@ function overview(active) {
   zoom(0);
 }
 $("allFiles").onclick=()=>overview(true);
+$("group").onclick=()=>overview(true,$("group").getAttribute("aria-pressed")!=="true");
 $("focusFile").onclick=()=>select(selected);
+const viewport=$("network").parentElement;
+let drag;
+viewport.onpointerdown=e=>{
+  if(e.button!==0||e.target.closest("g")||drag) return;
+  viewport.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.clientX+viewport.scrollLeft,y:e.clientY+viewport.scrollTop};
+};
+viewport.onpointermove=e=>{
+  if(drag?.id===e.pointerId) viewport.scrollTo(drag.x-e.clientX,drag.y-e.clientY);
+};
+viewport.onlostpointercapture=()=>{ drag=null; };
+
+function download(blob,name) {
+  const link=document.createElement("a");
+  link.href=URL.createObjectURL(blob);
+  link.download=name;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+async function exportMap(format) {
+  const copy=$("network").cloneNode(true);
+  const {width,height}=$("network").viewBox.baseVal;
+  copy.removeAttribute("style");
+  copy.setAttribute("width",width);
+  copy.setAttribute("height",height);
+  copy.setAttribute("font-family","monospace");
+  copy.setAttribute("font-size","14");
+  copy.setAttribute("text-anchor","middle");
+  const bg=document.createElementNS(copy.namespaceURI,"rect");
+  bg.setAttribute("width","100%");
+  bg.setAttribute("height","100%");
+  bg.setAttribute("fill","#0e1218");
+  copy.prepend(bg);
+  const svg=new Blob([new XMLSerializer().serializeToString(copy)],{type:"image/svg+xml"});
+  if(format==="svg") return download(svg,"reposcope.svg");
+  const image=new Image();
+  image.src=URL.createObjectURL(svg);
+  try {
+    await image.decode();
+    const canvas=document.createElement("canvas");
+    const scale=Math.min(2,8192/width,8192/height,Math.sqrt(16000000/(width*height)));
+    canvas.width=Math.ceil(width*scale);
+    canvas.height=Math.ceil(height*scale);
+    canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+    const png=await new Promise(resolve=>canvas.toBlob(resolve));
+    if(!png) throw Error("PNG encoding failed");
+    download(png,"reposcope.png");
+  } catch {
+    $("notice").textContent="Could not render PNG. Try Save SVG for a scalable map.";
+  } finally { URL.revokeObjectURL(image.src); }
+}
+$("svgExport").onclick=()=>exportMap("svg");
+$("pngExport").onclick=()=>exportMap("png");
 
 function showRoute(paths) {
   const row=document.createElement("div");
@@ -230,13 +338,13 @@ function showHome(active) {
 }
 $("home").onclick=()=>{
   if($("welcome").hidden) {
-    version++;
+    nextScan();
     $("notice").textContent=project.warning||"";
     showHome(true);
   }
 };
 $("resume").onclick=()=>{
-  version++;
+  nextScan();
   $("notice").textContent=project.warning||"";
   showHome(false);
 };
@@ -261,15 +369,47 @@ function display(data,result,keep=false) {
   diagnostics();
   select(keep?selected:nodes[0].path);
 }
+// A blob keeps the worker usable when index.html is opened from disk.
+let cancelScan;
+function nextScan() {
+  cancelScan?.();
+  return ++version;
+}
+async function backgroundScan(data,id) {
+  const {files,aliases,directories}=data;
+  const fallback=()=>Scope.analyzeAsync(files,data,()=>id!==version);
+  if(!window.Worker) return fallback();
+  let url,worker,cancel;
+  try {
+    const source='"use strict";const engine=('+createScope.toString()+')();'+
+      'onmessage=({data})=>postMessage(engine.analyze(data.files,data));';
+    url=URL.createObjectURL(new Blob([source],{type:"text/javascript"}));
+    worker=new Worker(url);
+    return await new Promise((resolve,reject)=>{
+      cancel=()=>resolve(null);
+      cancelScan=cancel;
+      worker.onmessage=e=>resolve(e.data);
+      worker.onerror=e=>{e.preventDefault(); reject(e);};
+      worker.onmessageerror=reject;
+      worker.postMessage({files,aliases,directories});
+    });
+  } catch {
+    if(id===version) return fallback();
+  } finally {
+    worker?.terminate();
+    if(url) URL.revokeObjectURL(url);
+    if(cancelScan===cancel) cancelScan=null;
+  }
+}
 async function run(data,id,keep=false) {
   $("notice").textContent="Analyzing files…";
-  const result=await Scope.analyzeAsync(data.files,data,()=>id!==version);
+  const result=await backgroundScan(data,id);
   if(id===version) display(data,result,keep);
 }
 $("filter").oninput=()=>diagnostics();
 $("options").onsubmit=async e=>{
   e.preventDefault();
-  const id=++version;
+  const id=nextScan();
   try {
     const directories=Scope.includeDirs($("dirs").value.split("\n").map(d=>d.trim()).filter(Boolean));
     await run({...project,directories},id,true);
@@ -278,7 +418,7 @@ $("options").onsubmit=async e=>{
   }
 };
 $("folder").onchange=async e=>{
-  const id=++version;
+  const id=nextScan();
   const entries=Array.from(e.target.files);
   e.target.value="";
   const relative=f=>f.webkitRelativePath.split("/").slice(1).join("/");
@@ -309,15 +449,9 @@ $("folder").onchange=async e=>{
 };
 $("open").onclick=()=>$("folder").click();
 $("search").oninput=list;
-$("save").onclick=()=>{
-  const link=document.createElement("a");
-  link.href=URL.createObjectURL(new Blob([JSON.stringify([...graph.values()],null,2)],{type:"application/json"}));
-  link.download="reposcope.json";
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-};
+$("save").onclick=()=>download(new Blob([JSON.stringify([...graph.values()],null,2)],{type:"application/json"}),"reposcope.json");
 $("demo").onclick=()=>{
-  version++;
+  nextScan();
   const files=new Map([
     ["src/cart.ts",'import { money } from "./lib/money";\nimport { tax } from "./lib/tax";\nexport const total = n => money(n + tax(n));'],
     ["src/lib/money.ts","export const money = n => n.toFixed(2);"],
