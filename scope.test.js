@@ -187,3 +187,39 @@ test("full-size chain with a back edge identifies only loop members",()=>{
   const files=Array.from({length:2000},(_,i)=>[i+".js","import './"+(i===1999?1500:i+1)+"'"]);
   assert.equal(require("./scope.js").cycleGroups(analyze(files)).size,500);
 });
+
+test("compact layout keeps deep chains and wide projects visible",()=>{
+  const {mapLayout}=require("./scope.js");
+  for(const chain of [true,false]) {
+    const graph=analyze(Array.from({length:2000},(_,i)=>[
+      i+".ts",chain&&i>0?"import './"+(i-1)+"'":""
+    ]));
+    const {points,width,height}=mapLayout(graph);
+    assert.equal(points.size,2000);
+    assert.ok(width/height>1 && width/height<2.5);
+    const columns=new Map();
+    for(const [path,{x,y}] of points) {
+      assert.ok(graph.has(path));
+      assert.ok(x>=93 && x<=width-93 && y>=26 && y<=height-26);
+      if(columns.has(x)) assert.ok(y-columns.get(x)>=52);
+      columns.set(x,y);
+    }
+    const xs=[...columns.keys()];
+    assert.ok(xs.slice(1).every((x,i)=>x-xs[i]>=186));
+  }
+});
+
+test("small maps retain dependency order, cycles and disconnected nodes",()=>{
+  const graph=scan({"a.js":"import './b'","b.js":"import './c'","c.js":"import './c'","other.js":""});
+  const {points}=require("./scope.js").mapLayout(graph);
+  assert.equal(points.size,4);
+  assert.ok(points.get("a.js").x<points.get("b.js").x);
+  assert.ok(points.get("b.js").x<points.get("c.js").x);
+});
+
+test("long labels retain the beginning and extension without splitting Unicode pairs",()=>{
+  const {compactLabel}=require("./scope.js");
+  assert.equal(compactLabel("main.cpp",10),"main.cpp");
+  assert.equal(compactLabel("file-extra-long-name.cpp",9),"file….cpp");
+  assert.equal(compactLabel("📂folder-name.ts",8),"📂fo…e.ts");
+});

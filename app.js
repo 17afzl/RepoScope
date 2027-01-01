@@ -21,6 +21,14 @@ function list() {
   }
   $("files").replaceChildren(...(items.length?items:["No matching files"]));
 }
+const measure=document.createElement("canvas").getContext("2d");
+function fitLabel(text,max,size,width) {
+  measure.font=size+"px monospace";
+  let label=Scope.compactLabel(text,max);
+  while(max>3 && measure.measureText(label).width>width) label=Scope.compactLabel(text,--max);
+  return label;
+}
+let completeExport;
 function draw(file) {
   const svg=$("map");
   svg.replaceChildren();
@@ -52,9 +60,8 @@ function draw(file) {
       const g=add("g",{role:"button",tabindex:0,"aria-label":path});
       add("title",{},g,path);
       add("rect",{x:x-114,y:y-27,width:228,height:54,rx:10,fill:i===1?"#233626":"#19212c",stroke:color},g);
-      const short=s=>s.length>24?"…"+s.slice(-23):s;
-      label(x,y-2,short(path.split("/").pop()),color,15,g);
-      label(x,y+15,short(path.slice(0,path.lastIndexOf("/")+1)||"./"),"#a7b3c2",12,g);
+      label(x,y-2,fitLabel(path.split("/").pop(),23,15,212),color,15,g);
+      label(x,y+15,fitLabel(path.slice(0,path.lastIndexOf("/")+1)||"./",27,12,212),"#a7b3c2",12,g);
       g.onclick=()=>select(path);
       g.onkeydown=e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();select(path)}};
     });
@@ -72,7 +79,12 @@ function overview(active,grouped=false) {
   $("lines").hidden=active;
   $("focusFile").setAttribute("aria-pressed",String(!active));
   $("allFiles").setAttribute("aria-pressed",String(active));
+  completeExport=null;
+  $("network").classList.remove("tracing","compact");
+  $("fullPath").textContent=$("match").textContent=$("findNode").value="";
+  $("findNode").placeholder=grouped?"Find a folder on the map":"Find a file on the map";
   if(!active) {
+    $("locate").onsubmit=$("fit").onclick=$("more").onclick=$("less").onclick=null;
     $("network").replaceChildren();
     return;
   }
@@ -81,7 +93,7 @@ function overview(active,grouped=false) {
   const folders=Scope.folders(graph);
   const model=grouped?folders:graph;
   const loops=Scope.cycleGroups(model);
-  const columns=Scope.layers(model);
+  const {points,width,height}=Scope.mapLayout(model);
   const files=[...graph.values()];
   const metrics=[
     ["Files",graph.size],["Folders",folders.size],
@@ -97,7 +109,6 @@ function overview(active,grouped=false) {
     return tile;
   }));
   svg.setAttribute("aria-label",grouped?"Folder dependencies":"All files and resolved imports");
-  const width=columns.length*256, height=Math.max(...columns.map(c=>c.length))*82+84;
   svg.setAttribute("viewBox","0 0 "+width+" "+height);
   function make(tag,attrs,parent=svg,text="") {
     const el=document.createElementNS(svg.namespaceURI,tag);
@@ -106,62 +117,89 @@ function overview(active,grouped=false) {
     parent.append(el);
     return el;
   }
-  const defs=make("defs",{});
-  for(const [id,fill] of [["arrow","#90baff"],["loop","#ff998b"]]) {
-    const marker=make("marker",{id,viewBox:"0 0 10 10",refX:9,refY:5,
-      markerWidth:6,markerHeight:6,orient:"auto"},defs);
-    make("path",{d:"M0 0 L10 5 L0 10 Z",fill},marker);
+  const nodes=new Map();
+  const links=make("g",{class:"links"});
+  const highlight=make("g",{class:"highlight"});
+  // The paths in a batch share a stroke. Draw arrowheads explicitly because
+  // marker-end would only decorate the final subpath of each batch.
+  function connection(from,to) {
+    const {x,y}=points.get(from),{x:u,y:v}=points.get(to);
+    if(from===to) return `M${x-32} ${y-26} c0 -36 64 -36 64 0 m-5 -9 l5 9 5 -9`;
+    if(u===x) {
+      const side=v>y?1:-1;
+      const a=x+94*side, b=x+129*side;
+      return `M${a} ${y} C${b} ${y} ${b} ${v} ${a} ${v} m${9*side} -5 l${-9*side} 5 ${9*side} 5`;
+    }
+    const sign=u>x?1:-1;
+    const end=u-94*sign;
+    const lane=sign>0?22:height-22;
+    const path=Math.abs(u-x)===256
+      ? `M${x+94*sign} ${y} C${x+132*sign} ${y} ${u-132*sign} ${v} ${end} ${v}`
+      : `M${x+94*sign} ${y} H${x+114*sign} V${lane} H${u-114*sign} V${v} H${end}`;
+    return path+` m${-9*sign} -5 l${9*sign} 5 ${-9*sign} 5`;
   }
-  const edges=[], nodes=new Map();
-  function trace(path) {
+  function paint(parent,only) {
+    const batches=[[],[]];
+    function flush(i) {
+      if(!batches[i].length) return;
+      make("path",{d:batches[i].join(" "),fill:"none",stroke:i?"#ff998b":"#90baff",
+        "stroke-width":only?3:1.8},parent);
+      batches[i]=[];
+    }
+    function add(from,to) {
+      const i=loops.has(from)&&loops.get(from)===loops.get(to)?1:0;
+      batches[i].push(connection(from,to));
+      if(batches[i].length===256) flush(i);
+    }
+    if(only) {
+      for(const to of model.get(only).imports) add(only,to);
+      for(const from of model.get(only).users) if(from!==only) add(from,only);
+    } else {
+      for(const [from,file] of model) for(const to of file.imports) add(from,to);
+    }
+    flush(0);
+    flush(1);
+  }
+  paint(links);
+  let near=[], hovered, focused;
+  function trace() {
+    const path=hovered||focused;
+    for(const key of near) nodes.get(key).classList.remove("near");
+    near=[];
+    highlight.replaceChildren();
+    svg.classList.toggle("tracing",!!path);
+    $("fullPath").textContent=path||"";
+    if(!path) return;
     const file=model.get(path);
-    const near=file && new Set([path,...file.imports,...file.users]);
-    for(const [key,node] of nodes) node.classList.toggle("muted",!!near&&!near.has(key));
-    for(const [from,to,edge] of edges) {
-      const linked=from===path||to===path;
-      edge.classList.toggle("muted",!!near&&!linked);
-      edge.classList.toggle("traced",linked);
+    near=[path,...file.imports,...file.users];
+    for(const key of near) nodes.get(key).classList.add("near");
+    paint(highlight,path);
+  }
+  function labelNode(node,path) {
+    const {x,y}=points.get(path);
+    const count=model.get(path).files?.length;
+    const title=grouped?path:path.split("/").pop();
+    const subtitle=grouped?count+(count===1?" file":" files"):path.slice(0,path.lastIndexOf("/")+1)||"./";
+    make("text",{x,y:y-2,fill:node.firstElementChild.getAttribute("stroke")},node,fitLabel(title,20,14,170));
+    make("text",{x,y:y+15,fill:"#a7b3c2","font-size":12},node,fitLabel(subtitle,23,12,170));
+  }
+  // At overview scale only draw shapes. Restore labels when zooming or exporting.
+  function labels(root) {
+    for(const node of root.querySelectorAll(".item")) {
+      if(node.childElementCount===1) labelNode(node,node.getAttribute("aria-label"));
     }
   }
-  const points=new Map();
-  columns.forEach((column,i)=>column.forEach((path,j)=>{
-    points.set(path,{x:i*256+128,y:height/2+(j-(column.length-1)/2)*82});
-  }));
+  completeExport=labels;
   for(const [path,{x,y}] of points) {
-    for(const target of model.get(path).imports) {
-      const {x:u,y:v}=points.get(target);
-      let d;
-      if(path===target) d=`M${x-32} ${y-26} c0 -48 64 -48 64 0`;
-      else if(u===x+256) d=`M${x+94} ${y} C${x+132} ${y} ${u-132} ${v} ${u-94} ${v}`;
-      else {
-        const lane=u>x?22:height-22;
-        d=`M${x+94} ${y} Q${x+114} ${y} ${x+114} ${lane} H${u-114} Q${u-114} ${v} ${u-94} ${v}`;
-      }
-      const loop=loops.has(path)&&loops.get(path)===loops.get(target);
-      const edge=make("path",{d,fill:"none",stroke:loop?"#ff998b":"#90baff","stroke-width":1.8,
-        "marker-end":loop?"url(#loop)":"url(#arrow)"});
-      edges.push([path,target,edge]);
-      make("title",{},edge,path+" → "+target);
-    }
-  }
-  for(const [path,{x,y}] of points) {
-    const node=make("g",{role:"button",tabindex:0,"aria-label":path});
+    const node=make("g",{class:"item",role:"button",tabindex:0,"aria-label":path});
     nodes.set(path,node);
-    node.onmouseenter=node.onfocus=()=>trace(path);
-    node.onmouseleave=node.onblur=()=>trace();
+    node.onmouseenter=()=>{hovered=path;trace();};
+    node.onmouseleave=()=>{hovered=null;trace();};
+    node.onfocus=()=>{focused=path;trace();};
+    node.onblur=()=>{focused=null;trace();};
     const color=loops.has(path)?"#ff998b":path===selected?"#b9f582":"#c3d8fc";
-    make("title",{},node,path);
     make("rect",{x:x-93,y:y-26,width:186,height:52,rx:9,
       fill:path===selected?"#233626":"#19212c",stroke:color},node);
-    const short=s=>s.length>20?"…"+s.slice(-19):s;
-    make("text",{x,y:y-2,fill:color},node,short(path.split("/").pop()));
-    make("text",{x,y:y+15,fill:"#a7b3c2","font-size":12},node,short(path.slice(0,path.lastIndexOf("/")+1)||"./"));
-    if(grouped) {
-      const files=model.get(path).files;
-      const labels=node.querySelectorAll("text");
-      labels[0].textContent=short(path);
-      labels[1].textContent=files.length+(files.length===1?" file":" files");
-    }
     node.onclick=()=>{
       if(!grouped) return select(path);
       const panel=$("members");
@@ -175,16 +213,42 @@ function overview(active,grouped=false) {
     };
   }
   let scale=1;
-  function zoom(factor) {
+  function zoom(factor,center) {
     const cx=(frame.scrollLeft+frame.clientWidth/2)/scale;
     const cy=(frame.scrollTop+frame.clientHeight/2)/scale;
     const fit=Math.min(1.35,frame.clientWidth/width,frame.clientHeight/height);
-    scale=factor?Math.max(fit,Math.min(3,scale*factor)):fit;
+    scale=center?Math.max(1,scale):factor?Math.max(fit,Math.min(3,scale*factor)):fit;
+    const compact=scale<0.58 && model.size>12;
+    svg.classList.toggle("compact",compact);
+    if(!compact && !svg.querySelector(".item text")) labels(svg);
+    $("fit").textContent="Fit · "+Math.round(scale*100)+"%";
+    $("legend").querySelector("span").textContent=compact
+      ?"Zoom in or use Locate to read names. Hover or focus to trace links."
+      :"Hover or focus to trace links. Drag the background to pan.";
     svg.style.width=width*scale+"px";
     svg.style.height=height*scale+"px";
-    frame.scrollLeft=cx*scale-frame.clientWidth/2;
-    frame.scrollTop=cy*scale-frame.clientHeight/2;
+    frame.scrollLeft=(center?.x??cx)*scale-frame.clientWidth/2;
+    frame.scrollTop=(center?.y??cy)*scale-frame.clientHeight/2;
   }
+  let lastQuery="", matches=[], cursor=0;
+  $("locate").onsubmit=e=>{
+    e.preventDefault();
+    const query=$("findNode").value.trim().toLowerCase();
+    if(!query) return;
+    if(query!==lastQuery) {
+      matches=[...points.keys()].filter(p=>p.toLowerCase().includes(query));
+      matches.sort((a,b)=>Number(b.toLowerCase()===query)-Number(a.toLowerCase()===query));
+      cursor=0;
+      lastQuery=query;
+    }
+    $("match").textContent=matches.length?(cursor+1)+" of "+matches.length:"No matches";
+    if(!matches.length) return;
+    const path=matches[cursor];
+    cursor=(cursor+1)%matches.length;
+    zoom(1,points.get(path));
+    nodes.get(path).focus({preventScroll:true});
+    frame.scrollIntoView({block:"nearest"});
+  };
   $("more").onclick=()=>zoom(1.5);
   $("less").onclick=()=>zoom(1/1.5);
   $("fit").onclick=()=>zoom(0);
@@ -215,6 +279,9 @@ function download(blob,name) {
 async function exportMap(format) {
   const copy=$("network").cloneNode(true);
   const {width,height}=$("network").viewBox.baseVal;
+  completeExport(copy);
+  copy.querySelector(".highlight").remove();
+  copy.removeAttribute("class");
   copy.removeAttribute("style");
   copy.setAttribute("width",width);
   copy.setAttribute("height",height);

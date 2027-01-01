@@ -308,7 +308,33 @@ function createScope() {
     }
     return groups;
   }
-  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, folders, cycleGroups};
+  // Keep the normal layered layout unless its bounding box wastes most
+  // of the viewport. Pack extreme graphs in dependency order.
+  function mapLayout(model) {
+    let columns=layers(model);
+    const tallest=Math.max(1,...columns.map(c=>c.length));
+    const aspect=columns.length*256/(tallest*86);
+    if(model.size>8 && (aspect>5 || aspect<0.55 || columns.length*tallest>model.size*3)) {
+      const ordered=columns.flat();
+      const rows=Math.ceil(Math.sqrt(model.size*1.7));
+      columns=[];
+      for(let i=0;i<ordered.length;i+=rows) columns.push(ordered.slice(i,i+rows));
+    }
+    const points=new Map();
+    const height=Math.max(1,...columns.map(c=>c.length))*86+84;
+    columns.forEach((column,i)=>column.forEach((path,j)=>{
+      points.set(path,{x:i*256+128,y:height/2+(j-(column.length-1)/2)*86});
+    }));
+    return {points,width:Math.max(1,columns.length)*256,height};
+  }
+
+  function compactLabel(value,max) {
+    const chars=Array.from(value);
+    if(chars.length<=max) return value;
+    const left=Math.floor((max-1)/2);
+    return chars.slice(0,left).join("")+"…"+chars.slice(left+1-max).join("");
+  }
+  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, folders, cycleGroups, mapLayout, compactLabel};
 }
 const Scope=createScope();
 if (typeof module !== "undefined") module.exports = Scope;

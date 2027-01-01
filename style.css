@@ -80,5 +80,10 @@ section>.row{flex-wrap:wrap}
 #members button{margin:6px 6px 0 0;max-width:100%;overflow-wrap:anywhere}
 #overview .map{cursor:grab;touch-action:none}
 #overview .map:active{cursor:grabbing}
-#network .muted{opacity:.13}
-#network .traced{stroke-width:3}
+#locate input{flex:1;min-width:120px;margin:0;font-size:14px}
+#fullPath{min-height:1.5em;margin-top:5px;overflow-wrap:anywhere;color:#b9f582;font-family:monospace}
+#network.tracing .links,#network.tracing .item:not(.near){opacity:.14}
+#network .item:focus rect,#network .item:hover rect{stroke:white;stroke-width:3}
+#network .item{cursor:pointer}
+#network .highlight{pointer-events:none}
+#network.compact text{display:none}

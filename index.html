@@ -39,12 +39,16 @@
 <small id="lines"></small></div>
 <div id="overview" hidden>
 <div id="metrics"></div>
+<form class="row" id="locate">
+<input type="search" id="findNode" aria-label="Find on map" placeholder="Find a file on the map" required>
+<button>Locate</button><output id="match"></output>
+</form>
 <div class="row">
 <button id="group" aria-pressed="false">Group by folder</button>
 <button id="svgExport">Save SVG</button><button id="pngExport">Save PNG</button>
 <button id="less" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="more" aria-label="Zoom in">+</button></div>
 <div class="map"><svg id="network" role="group" aria-label="All files and resolved imports"></svg></div>
-<div id="legend"><span>Hover or focus to trace links. Drag the background to pan.</span> <b>Coral marks cycles.</b></div>
+<div id="legend"><span>Hover or focus to trace links. Drag the background to pan.</span> <b>Coral marks cycles.</b><div id="fullPath"></div></div>
 <div id="members" hidden></div>
 </div>
 <div class="map"><svg id="map" role="group" aria-label="Direct imports from left to right"></svg></div>
