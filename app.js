@@ -332,7 +332,10 @@ function diagnostics(limit=100) {
     for(const ref of file.missing) {
       if(![file.path,ref].some(s=>s.toLowerCase().includes(query))) continue;
       if(++total>limit) continue;
-      const item=button(file.path+" → "+ref,file.path);
+      const item=document.createElement("button");
+      const source=document.createElement("span");
+      source.textContent="Used by "+file.path;
+      item.append(ref,source);
       item.onclick=()=>{
         $("issues").open=false;
         $("search").value="";
@@ -343,7 +346,7 @@ function diagnostics(limit=100) {
       results.append(item);
     }
   }
-  if(!total) results.append(query?"No matches":"No unresolved references detected");
+  if(!total) results.append(query?"No matches. Try another file or path.":"No missing connections detected.");
   if(total>limit) {
     const more=document.createElement("button");
     more.textContent="Show more ("+limit+" of "+total+")";
@@ -369,7 +372,7 @@ function select(path) {
 
   if(file.missing.length) {
     const details=document.createElement("details"), summary=document.createElement("summary");
-    summary.textContent=file.missing.length+" unresolved in this file";
+    summary.textContent=file.missing.length+(file.missing.length===1?" missing file connection":" missing file connections");
     details.append(summary,file.missing.join(", "));
     box.append(details);
   }
@@ -429,11 +432,17 @@ function display(data,result,keep=false) {
   $("status").textContent=nodes.length+" files · "+count+(count===1?" connection":" connections")+" · "+data.aliases.length+(data.aliases.length===1?" alias rule":" alias rules");
   $("config").textContent=data.warning || (data.aliases.length ? data.aliases.length+(data.aliases.length===1?" alias rule":" alias rules")+" from root tsconfig.json" : "Add compilerOptions.paths to a root tsconfig.json to resolve aliases.");
   $("notice").textContent=data.warning || "";
-  $("issueCount").textContent=missing+" unresolved references";
+  $("issueCount").textContent=missing;
+  $("issueCount").classList.toggle("warning",missing>0);
+  $("issueTools").hidden=!missing;
+  $("editFolders").hidden=!nodes.some(f=>f.missing.length && !/\.[cm]?[jt]sx?$/i.test(f.path));
+  if(!missing) $("filter").value="";
+  $("saved").textContent=keep?"Map updated. "+missing+" missing "+(missing===1?"connection.":"connections."):"";
   $("dirs").value=data.directories.join("\n");
   if(!keep) {
     $("filter").value=$("search").value="";
     $("settings").open=$("issues").open=false;
+    for(const info of document.querySelectorAll(".toolCard .info")) toggleHelp(info,false);
   }
   diagnostics();
   select(keep?selected:nodes[0].path);
@@ -475,6 +484,23 @@ async function run(data,id,keep=false) {
   const result=await backgroundScan(data,id);
   if(id===version) display(data,result,keep);
 }
+function toggleHelp(info,show) {
+  $(info.getAttribute("aria-controls")).hidden=!show;
+  info.setAttribute("aria-expanded",String(show));
+}
+for(const info of document.querySelectorAll(".toolCard .info")) {
+  const panel=info.parentElement.querySelector("details");
+  info.onclick=()=>{
+    toggleHelp(info,!panel.open || info.getAttribute("aria-expanded")!=="true");
+    panel.open=true;
+  };
+  panel.ontoggle=()=>{ if(!panel.open) toggleHelp(info,false); };
+}
+$("editFolders").onclick=()=>{
+  $("settings").open=true;
+  $("dirs").focus();
+};
+$("dirs").oninput=()=>{ $("saved").textContent=""; };
 $("filter").oninput=()=>diagnostics();
 $("options").onsubmit=async e=>{
   e.preventDefault();
@@ -483,7 +509,10 @@ $("options").onsubmit=async e=>{
     const directories=Scope.includeDirs($("dirs").value.split("\n").map(d=>d.trim()).filter(Boolean));
     await run({...project,directories},id,true);
   } catch(error) {
-    if(id===version) $("notice").textContent=error.message;
+    if(id===version) {
+      $("notice").textContent="";
+      $("saved").textContent=error.message;
+    }
   }
 };
 $("folder").onchange=async e=>{

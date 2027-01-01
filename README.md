@@ -15,7 +15,7 @@ Choose **Demo** on the [RepoScope homepage](https://reposcope-app.pages.dev/) to
 
 Click the **RepoScope logo** to go home. Choose **Open folder** or **Demo** to load a project, or **Resume** to return to the current map with your selection and search intact.
 
-Choose **All files** to see every scanned file and resolved connection together. Arrows point from each importer to its dependency. Use **+** and **−** to zoom, scroll to move around, and choose **Fit** to see the whole project again. Select any node to inspect its direct connections and impact. Missing targets are listed under **unresolved references**.
+Choose **All files** to see every scanned file and resolved connection together. Arrows point from each importer to its dependency. Use **+** and **−** to zoom, scroll to move around, and choose **Fit** to see the whole project again. Select any node to inspect its direct connections and impact. Missing targets are listed under **Missing File Connections**.
 
 In the sample store, `cart.ts` sits between two pages, a test, and the utilities that calculate totals. Arrows run from each file to the file it imports.
 
@@ -54,7 +54,7 @@ Open `index.html` in a recent Chrome or Edge browser. No build step, package ins
 
 - Drop a project folder onto the homepage or choose **Open folder** and select a project root. The browser may call this an upload. RepoScope reads the files in memory and sends no source code to a server.
 - Search by path to distinguish files with identical names. Select a result or use **Enter** or **Space** on a focused map node.
-- Choose **Export JSON** to save the full graph as `reposcope.json`. It includes paths, line counts, imports, reverse links, and unresolved references. Review private filenames before sharing.
+- Choose **Export JSON** to save the full graph as `reposcope.json`. It includes paths, line counts, imports, reverse links, and missing file connections. Review private filenames before sharing.
 - Select a file in the homepage preview and choose **Explore** to open it in the full sample map. Choose **Demo** to start fresh, or open `index.html?view=demo` directly.
 
 **Load GitHub stats** requests public star and fork counts from GitHub. It sends no project data. The preview and folder analysis work offline.
@@ -77,9 +77,9 @@ RepoScope reads `compilerOptions.paths` from the selected folder's root `tsconfi
 
 Exact aliases win, followed by the longest matching prefix with one wildcard. Targets are tried in array order. Comments and trailing commas are accepted. Nested configs, inherited settings, and bare imports resolved solely by `baseUrl` are skipped. Unmatched packages are ignored. A catch-all `*` rule can flag external packages as missing.
 
-For quoted headers, open **Resolution settings** and enter one project-relative directory per line, such as `third_party/include`. Choose **Apply & rescan**. Search order is the source file's directory, your directories in order, the project root, then `include/`. Settings reset on opening another folder or the demo. Rescanning uses the in-memory copy. Reopen the folder after editing files on disk.
+For quoted headers, open **File Search Settings** and enter one project-relative directory per line, such as `third_party/include`. Choose **Save & Rescan**. Search order is the source file's directory, your directories in order, the project root, then `include/`. Settings reset on opening another folder or the demo. Rescanning uses the in-memory copy. Reopen the folder after editing files on disk.
 
-Open **unresolved references** to search the whole project by source file or missing path. Select a result to inspect its importer. If the selected file participates in a cycle, the impact panel shows one shortest loop through it.
+Open **Missing File Connections** to search the whole project by source file or missing path. Select a result to see which file uses the missing path. Choose the **i** button beside either panel for an example. For missing headers, choose **Edit header search folders** to jump to the folder list. If the selected file participates in a cycle, the impact panel shows one shortest loop through it.
 
 ## Real-world examples
 
@@ -98,7 +98,7 @@ Open **unresolved references** to search the whole project by source file or mis
 
 **Folder limits** are 2,000 supported files and 25 MB total including the root `tsconfig.json`. RepoScope skips `node_modules`, `.git`, `dist`, `build`, `vendor`, `coverage`, and `.next`. Selecting a smaller folder excludes everything outside it.
 
-**Check unresolved references** below the selected file. The scanner skips ordinary quoted examples, comments, and template literals. It can miss imports inside template expressions, computed paths, unconfigured aliases, and unusual syntax. Complex regular expressions and nested templates can still confuse it. It does not evaluate compiler flags or conditional compilation. Even with zero unresolved references, the graph can be incomplete. Use it to plan tests and confirm results with your build.
+Open **Missing File Connections** above the map to check the whole project. The scanner skips ordinary quoted examples, comments, and template literals. It can miss imports inside template expressions, computed paths, unconfigured aliases, and unusual syntax. Complex regular expressions and nested templates can still confuse it. It does not evaluate compiler flags or conditional compilation. Even with zero missing file connections, the graph can be incomplete. Use it to plan tests and confirm results with your build.
 
 ## Architecture
 
@@ -126,7 +126,7 @@ flowchart TD
 4. For each match, `analyze()` records the target in the caller's `imports` and the caller in the target's `users`. Unmatched references go in `missing`.
 5. `impact()` starts at the selected file. JavaScript Map iteration visits new entries in insertion order, so direct users are processed first. Recording each path once prevents loops and preserves a shortest route.
 
-To check the result locally, scan RepoScope itself. The three JavaScript files should have one detected link (`scope.test.js` imports `scope.js`) and zero unresolved references. The HTML script relationship remains outside the scan.
+To check the result locally, scan RepoScope itself. The three JavaScript files should have one detected link (`scope.test.js` imports `scope.js`) and zero missing file connections. The HTML script relationship remains outside the scan.
 
 ## Development roadmap
 
@@ -134,7 +134,7 @@ Phase 4 focuses on reading and navigating large dependency maps.
 
 - [x] **Resolution** — Support TypeScript path aliases and configurable C/C++ include directories.
 - [x] **Navigation** — Show the full shortest path from a dependent to the selected file.
-- [x] **Diagnostics** — Collect unresolved references across the project in one searchable view.
+- [x] **Diagnostics** — Collect missing file connections across the project in one searchable view.
 - [x] **Overview** - Add folder grouping, project statistics, connection highlighting, cycle markers and drag-to-pan.
 - [x] **Export** - Save the current map as SVG or PNG.
 - [x] **Performance** - Scan local projects in a Web Worker, with a fallback that yields between files when a worker is unavailable. Graph rendering still runs on the main thread.

@@ -54,7 +54,7 @@
       <article><h3>Change impact</h3>Trace a shortest path from a dependent back to your file.</article>
       <article><h3>Circular imports</h3>Find loops highlighted in coral on the map.</article>
       <article><h3>Project statistics</h3>Count files, lines, connections and isolated files.</article>
-      <article><h3>Missing references</h3>Search unresolved imports and jump to their source.</article>
+      <article><h3>Missing File Connections</h3>Search unresolved imports and jump to their source.</article>
       <article><h3>Exports</h3>Save a diagram as SVG or PNG, or the graph as JSON.</article>
     </div>
   </div>
@@ -78,15 +78,35 @@
 <div class="row"><h1 tabindex="-1" id="name"></h1><span id="tag"></span><button id="save">↓ Export JSON</button></div>
 <p role="status" id="status"></p>
 <div class="tools">
-<details id="settings"><summary>Resolution settings</summary>
+<div class="toolCard">
+<details id="settings">
+<summary>File Search Settings</summary>
+<p id="settingsHelp" class="tip" hidden>If <code>main.cpp</code> includes <code>"unit.hpp"</code> and the file is in <code>platform/unit.hpp</code>, enter <code>platform</code> below. RepoScope checks the source folder first, then your folders in order, then the project root and <code>include/</code>.</p>
+<form id="options">
+<label for="dirs">Extra header folders for C, C++ and CUDA</label>
+<p id="dirHint">Enter one folder per line, starting from the project root.</p>
+<textarea id="dirs" rows="3" placeholder="platform&#10;libs/include" spellcheck="false" aria-describedby="dirHint session"></textarea>
+<button type="submit" class="primary">Save &amp; Rescan</button>
+<span id="session">Only for this open project</span>
+<p id="saved" role="status"></p>
+</form>
 <p id="config"></p>
-<form id="options"><label for="dirs">C / C++ / CUDA include directories</label>
-<p>One folder per line, relative to the project root. Local headers take priority.</p>
-<textarea id="dirs" rows="3" placeholder="libs/include" spellcheck="false"></textarea>
-<button type="submit">Apply &amp; rescan</button></form></details>
-<details id="issues"><summary id="issueCount">Unresolved references</summary>
-<input id="filter" type="search" aria-label="Search unresolved references" placeholder="Search by file or missing path">
-<div id="results"></div></details>
+</details>
+<button class="info" aria-label="Help with file search settings" aria-controls="settingsHelp" aria-expanded="false">i</button>
+</div>
+<div class="toolCard">
+<details id="issues">
+<summary>Missing File Connections <span id="issueCount">0</span></summary>
+<p id="issuesHelp" class="tip" hidden>RepoScope found a reference but couldn't match it to a scanned file. For example, <code>main.cpp</code> might include <code>"unit.hpp"</code> from a custom folder. Check the spelling and project root first. Your code may still compile.</p>
+<div id="issueTools">
+<p>Select a result to inspect the file that uses the missing path.</p>
+<input id="filter" type="search" aria-label="Search missing file connections" placeholder="Search by file or missing path">
+</div>
+<div id="results"></div>
+<button id="editFolders">Edit header search folders</button>
+</details>
+<button class="info" aria-label="Help with missing file connections" aria-controls="issuesHelp" aria-expanded="false">i</button>
+</div>
 </div>
 <p role="status" id="notice"></p>
 <div class="workspace">
