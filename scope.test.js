@@ -223,3 +223,50 @@ test("long labels retain the beginning and extension without splitting Unicode p
   assert.equal(compactLabel("file-extra-long-name.cpp",9),"file….cpp");
   assert.equal(compactLabel("📂folder-name.ts",8),"📂fo…e.ts");
 });
+
+test("shared imports and callers use distinct attachment points",()=>{
+  const {mapLayout,linkRouter}=require("./scope.js");
+  const graph=scan({"a.js":"import './c'; import './d'","b.js":"import './c'","c.js":"","d.js":""});
+  const draw=linkRouter(graph,mapLayout(graph));
+  const ac=draw("a.js","c.js");
+  assert.notEqual(ac.split(" C")[0],draw("a.js","d.js").split(" C")[0]);
+  assert.notEqual(ac.split(" m")[0].split(" ").at(-1),draw("b.js","c.js").split(" m")[0].split(" ").at(-1));
+  assert.equal(draw("a.js","c.js"),ac);
+});
+
+test("long links use separate tracks above and below intermediate files",()=>{
+  const {linkRouter}=require("./scope.js");
+  const g=scan({"a.js":"import './c';import './d'","b.js":"","c.js":"import './a'","d.js":"import './a'"});
+  const points=new Map([...g.keys()].map((key,i)=>[key,{x:128+256*i,y:85}]));
+  const draw=linkRouter(g,{points,height:170});
+  const track=(a,b)=>Number(draw(a+".js",b+".js").match(/ V(\d+)/)[1]);
+  assert.notEqual(track("a","c"),track("a","d"));
+  assert.notEqual(track("c","a"),track("d","a"));
+  assert.ok(track("a","c")<59 && track("d","a")>111);
+});
+
+test("vertical connections stay beside the column and self loops stay above",()=>{
+  const {linkRouter}=require("./scope.js");
+  const g=scan({"a.js":"import './a';import './b';import './c'","b.js":"import './a'","c.js":""});
+  const points=new Map([...g.keys()].map((key,i)=>[key,{x:128,y:85+i*86}]));
+  const draw=linkRouter(g,{points,height:342});
+  const side=(a,b)=>Number(draw(a+".js",b+".js").match(/ H(\d+)/)[1]);
+  assert.ok(side("a","b")>221 && side("b","a")<35);
+  assert.notEqual(side("a","b"),side("a","c"));
+  assert.match(draw("a.js","a.js"),/^M96 59 c/);
+});
+
+test("dense routes stay finite and preserve every import in file and folder views",()=>{
+  const {linkRouter,mapLayout,folders}=require("./scope.js");
+  const graph=analyze(Array.from({length:80},(_,i)=>[i+"/a.js",
+    Array.from({length:80},(_,j)=>"import '../"+j+"/a'").join(";")]));
+  for(const g of [graph,folders(graph)]) {
+    const draw=linkRouter(g,mapLayout(g));
+    let count=0;
+    for(const [from,file] of g) for(const to of file.imports) {
+      assert.doesNotMatch(draw(from,to),/NaN|undefined|Infinity/);
+      count++;
+    }
+    assert.equal(count,g===graph?6400:6320);
+  }
+});

@@ -328,13 +328,96 @@ function createScope() {
     return {points,width:Math.max(1,columns.length)*256,height};
   }
 
+  // Reserve distinct attachment points on each side of a node. Order nearby
+  // links by row, with bypasses above (forward) or below (backward).
+  function linkRouter(model,{points,height}) {
+    const ports=new Map();
+    for(const [path,{x,y}] of points) {
+      const sides=[[],[]], out=new Map(), incoming=new Map();
+      ports.set(path,{out,incoming});
+      function add(other,source) {
+        if(other===path) return;
+        const p=points.get(other);
+        const right=p.x===x ? (p.y>y)===source : p.x>x;
+        const bypass=Math.abs(p.x-x)>256;
+        const order=bypass ? (right===source?-height:height)+p.y : p.y;
+        sides[Number(right)].push({other,order,source});
+      }
+      for(const to of model.get(path).imports) add(to,true);
+      for(const from of model.get(path).users) add(from,false);
+      for(const side of sides) {
+        side.sort((a,b)=>a.order-b.order || Number(a.source)-Number(b.source));
+        const spacing=Math.min(14,32/Math.max(1,side.length-1));
+        side.forEach(({other,source},i)=>{
+          const offset=Math.round((i-(side.length-1)/2)*spacing);
+          (source?out:incoming).set(other,offset);
+        });
+      }
+    }
+    // Allocate from the start of each interval. Reuse free tracks first,
+    // then the least occupied track when all tracks overlap.
+    const tracks=new Map();
+    function reserve(key,start,end,count) {
+      if(!tracks.has(key)) tracks.set(key,Array(count).fill(-1));
+      const ends=tracks.get(key);
+      let lane=ends.findIndex(last=>last<start);
+      if(lane<0) lane=ends.indexOf(Math.min(...ends));
+      ends[lane]=Math.max(end,ends[lane]);
+      return lane;
+    }
+    // Layout iteration runs left to right, then top to bottom. Start each
+    // interval at its earlier endpoint, even for a reverse dependency.
+    function assign(from,to,x,y,u,v) {
+      const source=ports.get(from).out;
+      const lane=x===u
+        ? reserve(x+(v>y?1:-1),Math.min(y,v),Math.max(y,v),4)
+        : reserve(u>x?"top":"bottom",Math.min(x,u),Math.max(x,u),6);
+      // Offsets span -16..16. One integer keeps both values without
+      // allocating a separate routing object for every long connection.
+      source.set(to,source.get(to)+64*(lane+1));
+    }
+    for(const [path,{x,y}] of points) {
+      for(const to of ports.get(path).out.keys()) {
+        const p=points.get(to);
+        if(p.x>x+256 || (p.x===x && p.y>y)) assign(path,to,x,y,p.x,p.y);
+      }
+      for(const from of ports.get(path).incoming.keys()) {
+        const p=points.get(from);
+        if(p.x>x+256 || (p.x===x && p.y>y)) assign(from,path,p.x,p.y,x,y);
+      }
+    }
+    return function connection(from,to) {
+      const {x,y}=points.get(from),{x:u,y:v}=points.get(to);
+      if(from===to) return `M${x-32} ${y-26} c0 -36 64 -36 64 0 m-5 -9 l5 9 5 -9`;
+      const code=ports.get(from).out.get(to);
+      const lane=Math.round(code/64)-1;
+      const a=y+code-64*(lane+1), b=v+ports.get(to).incoming.get(from);
+      const sign=(x===u?v>y:u>x)?1:-1;
+      const start=x+94*sign;
+      const end=x===u?start:u-94*sign;
+      let path=`M${start} ${a}`;
+      if(x===u) {
+        const bend=start+(14+lane*5)*sign;
+        path+=` H${bend} V${b} H${end}`;
+      } else if(lane<0) {
+        path+=` C${x+130*sign} ${a} ${u-130*sign} ${b} ${end} ${b}`;
+      } else {
+        const track=sign>0?5+lane*5:height-5-lane*5;
+        const inset=106+lane*4;
+        path+=` H${x+inset*sign} V${track} H${u-inset*sign} V${b} H${end}`;
+      }
+      const arrow=x===u?-sign:sign;
+      return path+` m${-8*arrow} -4 l${8*arrow} 4 ${-8*arrow} 4`;
+    };
+  }
+
   function compactLabel(value,max) {
     const chars=Array.from(value);
     if(chars.length<=max) return value;
     const left=Math.floor((max-1)/2);
     return chars.slice(0,left).join("")+"…"+chars.slice(left+1-max).join("");
   }
-  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, folders, cycleGroups, mapLayout, compactLabel};
+  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, folders, cycleGroups, mapLayout, linkRouter, compactLabel};
 }
 const Scope=createScope();
 if (typeof module !== "undefined") module.exports = Scope;

@@ -85,6 +85,7 @@ function overview(active,grouped=false) {
   $("findNode").placeholder=grouped?"Find a folder on the map":"Find a file on the map";
   if(!active) {
     $("locate").onsubmit=$("fit").onclick=$("more").onclick=$("less").onclick=null;
+    $("direction").onchange=null;
     $("network").replaceChildren();
     return;
   }
@@ -122,22 +123,10 @@ function overview(active,grouped=false) {
   const highlight=make("g",{class:"highlight"});
   // The paths in a batch share a stroke. Draw arrowheads explicitly because
   // marker-end would only decorate the final subpath of each batch.
-  function connection(from,to) {
-    const {x,y}=points.get(from),{x:u,y:v}=points.get(to);
-    if(from===to) return `M${x-32} ${y-26} c0 -36 64 -36 64 0 m-5 -9 l5 9 5 -9`;
-    if(u===x) {
-      const side=v>y?1:-1;
-      const a=x+94*side, b=x+129*side;
-      return `M${a} ${y} C${b} ${y} ${b} ${v} ${a} ${v} m${9*side} -5 l${-9*side} 5 ${9*side} 5`;
-    }
-    const sign=u>x?1:-1;
-    const end=u-94*sign;
-    const lane=sign>0?22:height-22;
-    const path=Math.abs(u-x)===256
-      ? `M${x+94*sign} ${y} C${x+132*sign} ${y} ${u-132*sign} ${v} ${end} ${v}`
-      : `M${x+94*sign} ${y} H${x+114*sign} V${lane} H${u-114*sign} V${v} H${end}`;
-    return path+` m${-9*sign} -5 l${9*sign} 5 ${-9*sign} 5`;
-  }
+  const connection=Scope.linkRouter(model,{points,height});
+  const direction=$("direction");
+  const showImports=()=>direction.value!=="users";
+  const showUsers=()=>direction.value!=="imports";
   function paint(parent,only) {
     const batches=[[],[]];
     function flush(i) {
@@ -152,8 +141,8 @@ function overview(active,grouped=false) {
       if(batches[i].length===256) flush(i);
     }
     if(only) {
-      for(const to of model.get(only).imports) add(only,to);
-      for(const from of model.get(only).users) if(from!==only) add(from,only);
+      if(showImports()) for(const to of model.get(only).imports) add(only,to);
+      if(showUsers()) for(const from of model.get(only).users) if(from!==only || !showImports()) add(from,only);
     } else {
       for(const [from,file] of model) for(const to of file.imports) add(from,to);
     }
@@ -163,7 +152,9 @@ function overview(active,grouped=false) {
   paint(links);
   let near=[], hovered, focused;
   function trace() {
-    const path=hovered||focused;
+    const fallback=direction.value==="both"?null:
+      grouped?selected.slice(0,selected.lastIndexOf("/")+1)||"./":selected;
+    const path=hovered||focused||fallback;
     for(const key of near) nodes.get(key).classList.remove("near");
     near=[];
     highlight.replaceChildren();
@@ -171,10 +162,15 @@ function overview(active,grouped=false) {
     $("fullPath").textContent=path||"";
     if(!path) return;
     const file=model.get(path);
-    near=[path,...file.imports,...file.users];
+    if(direction.value!=="both") {
+      const count=showImports()?file.imports.length:file.users.length;
+      $("fullPath").textContent+=showImports()?" · Imports "+count:" · Used by "+count;
+    }
+    near=[path,...(showImports()?file.imports:[]),...(showUsers()?file.users:[])];
     for(const key of near) nodes.get(key).classList.add("near");
     paint(highlight,path);
   }
+  direction.onchange=trace;
   function labelNode(node,path) {
     const {x,y}=points.get(path);
     const count=model.get(path).files?.length;
@@ -253,6 +249,7 @@ function overview(active,grouped=false) {
   $("less").onclick=()=>zoom(1/1.5);
   $("fit").onclick=()=>zoom(0);
   zoom(0);
+  trace();
 }
 $("allFiles").onclick=()=>overview(true);
 $("group").onclick=()=>overview(true,$("group").getAttribute("aria-pressed")!=="true");

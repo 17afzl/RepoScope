@@ -83,6 +83,8 @@ textarea{display:block;width:100%;margin-bottom:10px;resize:vertical;padding:10p
 .switch button{background:transparent;border-color:transparent;color:#aab8ca}
 .switch button[aria-pressed=true]{background:#233626;color:#b9f582}
 #overview .row{padding:0 20px 14px;color:#aab8ca;font-size:13px;gap:6px}
+#direction{font:inherit;background:#1a2029;color:#edf0f5;padding:6px;border:1px solid #465363;border-radius:8px;max-width:100%}
+#direction:focus-visible{outline:2px solid #b9f582}
 #less{margin-left:auto}
 #network{display:block;margin:auto;font:14px monospace;text-anchor:middle}
 #overview .map{height:clamp(290px,52vh,620px);display:grid}

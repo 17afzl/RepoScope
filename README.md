@@ -35,6 +35,8 @@ In the sample store, `cart.ts` sits between two pages, a test, and the utilities
 Open **All files** to see counts for files, folders, lines, resolved links, isolated files and files in cycles. An isolated file has no detected incoming or outgoing links. A file can still be used by a build tool or another language that RepoScope skips.
 
 - Hover over a node or focus it with the keyboard to highlight its direct connections. Zoom in and drag the background to pan.
+- In **Trace**, choose **Imports only** to see what the selected file needs, or **Used by** to see which files directly depend on it. Hover or focus another node to trace it instead. Try `cart.ts` in the demo. It imports two files and three files use it. Choose **Both directions** to restore normal highlighting.
+- Arrows spread out along each file or folder. Long links run above or below the map. Dense graphs can still share lanes, so use Trace to follow a specific connection. Exports always include all links in the current view.
 - Type part of a path in **Find a file on the map** and choose **Locate**. Repeat to cycle through matches. In folder mode, the same control searches directory names. The full path appears below the map.
 - **Fit** packs very long chains and wide projects into a compact layout. Follow arrowheads for direction. When names would be too small to read, zoom in or locate a file to reveal them. Exports keep the labels at every zoom level.
 - Choose **Group by folder** to combine files in the same directory. Each arrow represents one or more imports between two directories. Select a folder to list its files below the map, then select a file to inspect it.
@@ -130,7 +132,7 @@ To check the result locally, scan RepoScope itself. The three JavaScript files s
 
 ## Development roadmap
 
-Phase 4 focuses on reading and navigating large dependency maps.
+Phase 5 makes it easier to follow individual connections on crowded maps.
 
 - [x] **Resolution** — Support TypeScript path aliases and configurable C/C++ include directories.
 - [x] **Navigation** — Show the full shortest path from a dependent to the selected file.
@@ -139,12 +141,15 @@ Phase 4 focuses on reading and navigating large dependency maps.
 - [x] **Export** - Save the current map as SVG or PNG.
 - [x] **Performance** - Scan local projects in a Web Worker, with a fallback that yields between files when a worker is unavailable. Graph rendering still runs on the main thread.
 - [x] **Dense maps** - Batch links, compact extreme layouts, fit long labels and locate files or folders by path.
-- [ ] **Next** - Improve routing where many dependencies share the same line.
+- [x] **Phase 4.5** - Add an interactive homepage, folder drops and help for missing connections.
+- [x] **Phase 5** - Separate overlapping arrows and trace imports or callers in file and folder maps.
 
 ## Release history
 
 | Date | Milestone | Changes |
 | --- | --- | --- |
+| 2027-01-01 | Phase 5 on main | Directional tracing and separate arrow paths in file and folder maps. |
+| 2027-01-01 | Phase 4.5 on main | Interactive homepage, folder drops and redesigned file search and missing connection panels. |
 | 2027-01-01 | [v0.2.0](https://github.com/17afzl/RepoScope/releases/tag/v0.2.0) · Phase 4 | Faster large maps, compact layouts, adaptive labels and file or folder search with Locate. Includes Phases 2 and 3. |
 | 2026-12-30 | Phase 3 | Folder maps, project statistics, link highlighting, cycle markers, drag-to-pan, image export and background scans. |
 | 2026-12-29 | [Phase 2](https://github.com/17afzl/RepoScope/tree/aff02541b1515c56563e89c9f0b0dc45ab550f2f) | Alias and include settings, dependency paths, diagnostics, all-files map and welcome screen. |
