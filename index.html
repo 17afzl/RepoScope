@@ -125,9 +125,14 @@
 <button id="group" aria-pressed="false">Group by folder</button>
 <button id="svgExport">Save SVG</button><button id="pngExport">Save PNG</button>
 <button id="less" aria-label="Zoom out">−</button><button id="fit">Fit</button><button id="more" aria-label="Zoom in">+</button></div>
-<div class="map"><svg id="network" role="group" aria-label="All files and resolved imports"></svg></div>
-<div id="legend"><span>Hover or focus to trace links. Drag the background to pan.</span> <b>Coral marks cycles.</b><div id="fullPath"></div></div>
 <div id="members" hidden></div>
+<div class="map"><svg id="network" role="group" aria-label="All files and resolved imports"></svg></div>
+<div class="mapFooter">
+<div id="legend"><span>Hover or focus to trace links. Drag the background to pan.</span> <b>Coral marks cycles.</b><div id="fullPath"></div></div>
+<div class="navigator">
+<button id="toggleMini" aria-expanded="true" aria-controls="minimap">Minimap</button>
+<svg id="minimap" role="group" tabindex="0" aria-label="Map navigation. Click or drag to move, or use arrow keys to pan." ></svg>
+</div></div>
 </div>
 <div class="map"><svg id="map" role="group" aria-label="Direct imports from left to right"></svg></div>
 <div id="impact"></div></section>

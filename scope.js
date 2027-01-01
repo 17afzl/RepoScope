@@ -246,19 +246,26 @@ function createScope() {
     }
     return columns;
   }
-  function folders(graph) {
+  function directory(path) {
+    return path.slice(0,path.lastIndexOf("/")+1)||"./";
+  }
+  function folders(graph,expanded=new Set()) {
     const groups=new Map();
-    const parent=path=>path.slice(0,path.lastIndexOf("/")+1)||"./";
+    const parent=path=>expanded.has(directory(path))?path:directory(path);
     for(const path of graph.keys()) {
       const dir=parent(path);
-      if(!groups.has(dir)) groups.set(dir,{path:dir,files:[],imports:new Set(),users:new Set()});
-      groups.get(dir).files.push(path);
+      if(!groups.has(dir)) {
+        const node={path:dir,imports:new Set(),users:new Set()};
+        if(dir!==path) node.files=[];
+        groups.set(dir,node);
+      }
+      groups.get(dir).files?.push(path);
     }
     for(const [path,file] of graph) {
       const from=parent(path);
       for(const target of file.imports) {
         const to=parent(target);
-        if(from===to) continue;
+        if(from===to && groups.get(from).files) continue;
         groups.get(from).imports.add(to);
         groups.get(to).users.add(from);
       }
@@ -417,7 +424,7 @@ function createScope() {
     const left=Math.floor((max-1)/2);
     return chars.slice(0,left).join("")+"…"+chars.slice(left+1-max).join("");
   }
-  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, folders, cycleGroups, mapLayout, linkRouter, compactLabel};
+  return {analyze, analyzeAsync, impact, route, cycle, supported, parseConfig, includeDirs, layers, directory, folders, cycleGroups, mapLayout, linkRouter, compactLabel};
 }
 const Scope=createScope();
 if (typeof module !== "undefined") module.exports = Scope;

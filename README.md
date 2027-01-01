@@ -37,9 +37,10 @@ Open **All files** to see counts for files, folders, lines, resolved links, isol
 - Hover over a node or focus it with the keyboard to highlight its direct connections. Zoom in and drag the background to pan.
 - In **Trace**, choose **Imports only** to see what the selected file needs, or **Used by** to see which files directly depend on it. Hover or focus another node to trace it instead. Try `cart.ts` in the demo. It imports two files and three files use it. Choose **Both directions** to restore normal highlighting.
 - Arrows spread out along each file or folder. Long links run above or below the map. Dense graphs can still share lanes, so use Trace to follow a specific connection. Exports always include all links in the current view.
-- Type part of a path in **Find a file on the map** and choose **Locate**. Repeat to cycle through matches. In folder mode, the same control searches directory names. The full path appears below the map.
+- Type part of a path in **Find a file on the map** and choose **Locate**. Repeat to cycle through matches. In folder mode, Locate searches folders and files. Finding a hidden file expands its folder automatically. The full path appears below the map.
 - **Fit** packs very long chains and wide projects into a compact layout. Follow arrowheads for direction. When names would be too small to read, zoom in or locate a file to reveal them. Exports keep the labels at every zoom level.
-- Choose **Group by folder** to combine files in the same directory. Each arrow represents one or more imports between two directories. Select a folder to list its files below the map, then select a file to inspect it.
+- Choose **Group by folder** to combine files in the same directory. Each arrow represents one or more imports between two directories. Select a folder marked **+** to show its files on the map. Open several folders together, then use the **−** buttons above the map or **Collapse all** to close them. Each folder groups its direct files. Nested folders have separate controls.
+- The **Minimap** below the map shows your viewport in green. Click or drag to move across the diagram. Clicking while the whole map fits zooms in. You can also focus the minimap and pan with the arrow keys after zooming. Choose **Minimap** to hide or show it. Dense diagrams omit miniature links for speed. Exports keep the current folder layout and omit the minimap.
 - Coral marks nodes and links that participate in a cycle. The last counter switches to cyclic folders in grouped mode. Two folders can point to each other through unrelated files, so switch back to files to confirm an actual import cycle.
 - **Save SVG** and **Save PNG** export the whole current map, including areas outside the viewport. For large diagrams prefer SVG. PNG output is scaled to about 16 megapixels and at most 8,192 pixels per side. Check filenames and folder names before sharing.
 
@@ -143,6 +144,7 @@ Phase 5 makes it easier to follow individual connections on crowded maps.
 - [x] **Dense maps** - Batch links, compact extreme layouts, fit long labels and locate files or folders by path.
 - [x] **Phase 4.5** - Add an interactive homepage, folder drops and help for missing connections.
 - [x] **Phase 5** - Separate overlapping arrows and trace imports or callers in file and folder maps.
+- [x] **Map navigation** - Pan with a minimap and expand or collapse individual folders.
 
 ## Release history
 

@@ -270,3 +270,44 @@ test("dense routes stay finite and preserve every import in file and folder view
     assert.equal(count,g===graph?6400:6320);
   }
 });
+
+test("opening a folder preserves individual imports and merges other folders",()=>{
+  const {folders}=require("./scope.js");
+  const graph=scan({
+    "src/a.ts":"import './b'; import '../lib/x'; import '../lib/y'",
+    "src/b.ts":"import '../lib/x'",
+    "lib/x.ts":"import '../src/a'",
+    "lib/y.ts":""
+  });
+  const mixed=folders(graph,new Set(["src/"]));
+  assert.deepEqual([...mixed.keys()],["src/a.ts","src/b.ts","lib/"]);
+  assert.deepEqual(mixed.get("src/a.ts").imports,["src/b.ts","lib/"]);
+  assert.deepEqual(mixed.get("lib/").users,["src/a.ts","src/b.ts"]);
+  assert.deepEqual(mixed.get("lib/").imports,["src/a.ts"]);
+  assert.deepEqual(mixed.get("lib/").files,["lib/x.ts","lib/y.ts"]);
+  assert.deepEqual(folders(graph).get("src/").imports,["lib/"]);
+  assert.equal(graph.get("src/a.ts").imports.length,3);
+});
+
+test("expanding all folders restores self links, nested paths and isolated files",()=>{
+  const {folders,cycleGroups,linkRouter,mapLayout}=require("./scope.js");
+  const graph=scan({
+    "main.js":"import './main'; import './src/a'",
+    "src/a.js":"import './deep/other'",
+    "src/deep/other.js":"import '../a'",
+    "empty.js":""
+  });
+  const collapsed=folders(graph);
+  assert.deepEqual(collapsed.get("./").imports,["src/"]);
+  const mixed=folders(graph,new Set(["./","src/"]));
+  assert.ok(mixed.has("src/deep/"));
+  assert.deepEqual(mixed.get("main.js").imports,["main.js","src/a.js"]);
+  assert.equal(cycleGroups(mixed).size,3);
+  const expanded=folders(graph,new Set(collapsed.keys()));
+  const draw=linkRouter(expanded,mapLayout(expanded));
+  for(const [path,file] of graph) {
+    assert.deepEqual(expanded.get(path).imports,file.imports);
+    assert.deepEqual(expanded.get(path).users,file.users);
+    for(const to of file.imports) assert.doesNotMatch(draw(path,to),/NaN|undefined/);
+  }
+});

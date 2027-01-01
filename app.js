@@ -69,7 +69,71 @@ function draw(file) {
   svg.parentElement.scrollTop=(svg.parentElement.scrollHeight-svg.parentElement.clientHeight)/2;
   svg.parentElement.scrollLeft=(svg.parentElement.scrollWidth-svg.parentElement.clientWidth)/2;
 }
-function overview(active,grouped=false) {
+// The navigator lives outside the exported SVG. Draw lightweight silhouettes
+// once, then update just the viewport rectangle as the user pans.
+function attachNavigator(frame,points,width,height,loops,make,getScale,zoom) {
+  const mini=$("minimap"), toggle=$("toggleMini");
+  const pad=Math.max(width,height)*0.025;
+  mini.setAttribute("viewBox",`${-pad} ${-pad} ${width+2*pad} ${height+2*pad}`);
+  // Avoid duplicating heavy geometry in dense maps.
+  const paths=frame.querySelectorAll(".links path");
+  if(paths.length<=8) for(const path of paths) {
+    make("path",{d:path.getAttribute("d"),stroke:path.getAttribute("stroke"),fill:"none",
+      "stroke-opacity":0.55,"stroke-width":1,"vector-effect":"non-scaling-stroke"},mini);
+  }
+  const marks=[[],[],[]];
+  for(const [path,{x,y}] of points) {
+    const category=path===selected || path===Scope.directory(selected)?2:loops.has(path)?1:0;
+    marks[category].push(`M${x-93} ${y-26}h186v52h-186Z`);
+  }
+  marks.forEach((parts,i)=>make("path",{d:parts.join(" "),fill:["#819cc4","#ff998b","#b9f582"][i]},mini));
+  const box=make("rect",{fill:"#b9f582","fill-opacity":0.12,stroke:"#b9f582",
+    "stroke-width":2,"vector-effect":"non-scaling-stroke"},mini);
+  function sync() {
+    const scale=getScale();
+    const w=Math.min(width,frame.clientWidth/scale), h=Math.min(height,frame.clientHeight/scale);
+    box.setAttribute("x",Math.min(width-w,frame.scrollLeft/scale));
+    box.setAttribute("y",Math.min(height-h,frame.scrollTop/scale));
+    box.setAttribute("width",w);
+    box.setAttribute("height",h);
+  }
+  const events=new AbortController(), options={signal:events.signal};
+  frame.addEventListener("scroll",sync,options);
+  const observer=new ResizeObserver(sync);
+  observer.observe(frame);
+  toggle.addEventListener("click",()=>{
+    toggle.setAttribute("aria-expanded",String(toggle.getAttribute("aria-expanded")!=="true"));
+  },options);
+  function jump(e) {
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(mini.getScreenCTM().inverse());
+    const x=Math.max(0,Math.min(width,p.x)), y=Math.max(0,Math.min(height,p.y));
+    if(getScale()*width<=frame.clientWidth+1 && getScale()*height<=frame.clientHeight+1) {
+      zoom(2);
+    }
+    frame.scrollTo(x*getScale()-frame.clientWidth/2,y*getScale()-frame.clientHeight/2);
+    sync();
+  }
+  mini.addEventListener("pointerdown",e=>{
+    if(e.button!==0 || !e.isPrimary) return;
+    mini.setPointerCapture(e.pointerId);
+    jump(e);
+  },options);
+  mini.addEventListener("pointermove",e=>{
+    if(mini.hasPointerCapture(e.pointerId)) jump(e);
+  },options);
+  mini.addEventListener("keydown",e=>{
+    const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(!step) return;
+    e.preventDefault();
+    frame.scrollBy(step[0]*frame.clientWidth/3,step[1]*frame.clientHeight/3);
+  },options);
+  sync();
+  return {sync,detach(){events.abort();observer.disconnect();mini.replaceChildren();}};
+}
+let mapNavigator;
+function overview(active,grouped=false,expanded=new Set(),focusPath=null,search=null) {
+  mapNavigator?.detach();
+  mapNavigator=null;
   $("group").setAttribute("aria-pressed",String(grouped));
   $("members").hidden=true;
   $("members").replaceChildren();
@@ -82,7 +146,7 @@ function overview(active,grouped=false) {
   completeExport=null;
   $("network").classList.remove("tracing","compact");
   $("fullPath").textContent=$("match").textContent=$("findNode").value="";
-  $("findNode").placeholder=grouped?"Find a folder on the map":"Find a file on the map";
+  $("findNode").placeholder=grouped?"Find a folder or file":"Find a file on the map";
   if(!active) {
     $("locate").onsubmit=$("fit").onclick=$("more").onclick=$("less").onclick=null;
     $("direction").onchange=null;
@@ -92,7 +156,29 @@ function overview(active,grouped=false) {
   const svg=$("network"), frame=svg.parentElement;
   svg.replaceChildren();
   const folders=Scope.folders(graph);
-  const model=grouped?folders:graph;
+  const model=!grouped?graph:expanded.size?Scope.folders(graph,expanded):folders;
+  const isFolder=path=>grouped && model.has(path) && !!model.get(path).files;
+  if(grouped) {
+    const panel=$("members");
+    panel.hidden=false;
+    panel.append(expanded.size?"Collapse a folder":"Select a folder to expand its files.");
+    for(const dir of expanded) {
+      const collapse=document.createElement("button");
+      collapse.textContent="− "+dir;
+      collapse.setAttribute("aria-label","Collapse "+dir);
+      collapse.onclick=()=>{
+        expanded.delete(dir);
+        overview(true,true,expanded,dir);
+      };
+      panel.append(collapse);
+    }
+    if(expanded.size>1) {
+      const all=document.createElement("button");
+      all.textContent="Collapse all";
+      all.onclick=()=>{overview(true,true);$("group").focus();};
+      panel.append(all);
+    }
+  }
   const loops=Scope.cycleGroups(model);
   const {points,width,height}=Scope.mapLayout(model);
   const files=[...graph.values()];
@@ -101,7 +187,7 @@ function overview(active,grouped=false) {
     ["Lines",files.reduce((sum,f)=>sum+f.lines,0)],
     ["Links",files.reduce((sum,f)=>sum+f.imports.length,0)],
     ["Isolated",files.filter(f=>!f.users.length&&!f.imports.length).length],
-    [grouped?"Cyclic folders":"Cyclic files",loops.size]
+    [expanded.size?"Cyclic nodes":grouped?"Cyclic folders":"Cyclic files",loops.size]
   ];
   $("metrics").replaceChildren(...metrics.map(([label,value])=>{
     const tile=document.createElement("div"), n=document.createElement("b");
@@ -109,7 +195,7 @@ function overview(active,grouped=false) {
     tile.append(n,label);
     return tile;
   }));
-  svg.setAttribute("aria-label",grouped?"Folder dependencies":"All files and resolved imports");
+  svg.setAttribute("aria-label",expanded.size?"Folder and file dependencies":grouped?"Folder dependencies":"All files and resolved imports");
   svg.setAttribute("viewBox","0 0 "+width+" "+height);
   function make(tag,attrs,parent=svg,text="") {
     const el=document.createElementNS(svg.namespaceURI,tag);
@@ -153,7 +239,7 @@ function overview(active,grouped=false) {
   let near=[], hovered, focused;
   function trace() {
     const fallback=direction.value==="both"?null:
-      grouped?selected.slice(0,selected.lastIndexOf("/")+1)||"./":selected;
+      model.has(selected)?selected:Scope.directory(selected);
     const path=hovered||focused||fallback;
     for(const key of near) nodes.get(key).classList.remove("near");
     near=[];
@@ -174,8 +260,8 @@ function overview(active,grouped=false) {
   function labelNode(node,path) {
     const {x,y}=points.get(path);
     const count=model.get(path).files?.length;
-    const title=grouped?path:path.split("/").pop();
-    const subtitle=grouped?count+(count===1?" file":" files"):path.slice(0,path.lastIndexOf("/")+1)||"./";
+    const title=isFolder(path)?"+ "+path:path.split("/").pop();
+    const subtitle=isFolder(path)?count+(count===1?" file":" files"):path.slice(0,path.lastIndexOf("/")+1)||"./";
     make("text",{x,y:y-2,fill:node.firstElementChild.getAttribute("stroke")},node,fitLabel(title,20,14,170));
     make("text",{x,y:y+15,fill:"#a7b3c2","font-size":12},node,fitLabel(subtitle,23,12,170));
   }
@@ -197,15 +283,12 @@ function overview(active,grouped=false) {
     make("rect",{x:x-93,y:y-26,width:186,height:52,rx:9,
       fill:path===selected?"#233626":"#19212c",stroke:color},node);
     node.onclick=()=>{
-      if(!grouped) return select(path);
-      const panel=$("members");
-      panel.hidden=false;
-      panel.replaceChildren(path,document.createElement("br"),
-        ...model.get(path).files.map(p=>button(p.split("/").pop(),p)));
-      panel.querySelector("button").focus();
+      if(!isFolder(path)) return select(path);
+      expanded.add(path);
+      overview(true,true,expanded,model.get(path).files[0]);
     };
     node.onkeydown=e=>{
-      if(["Enter"," "].includes(e.key)) { e.preventDefault(); node.onclick(); if(!grouped) $("focusFile").focus(); }
+      if(["Enter"," "].includes(e.key)) { e.preventDefault(); node.onclick(); if(!isFolder(path)) $("focusFile").focus(); }
     };
   }
   let scale=1;
@@ -225,31 +308,47 @@ function overview(active,grouped=false) {
     svg.style.height=height*scale+"px";
     frame.scrollLeft=(center?.x??cx)*scale-frame.clientWidth/2;
     frame.scrollTop=(center?.y??cy)*scale-frame.clientHeight/2;
+    mapNavigator?.sync();
   }
-  let lastQuery="", matches=[], cursor=0;
+  function reveal(path) {
+    zoom(1,points.get(path));
+    nodes.get(path).focus({preventScroll:true});
+    frame.scrollIntoView({block:"nearest"});
+  }
   $("locate").onsubmit=e=>{
     e.preventDefault();
     const query=$("findNode").value.trim().toLowerCase();
     if(!query) return;
-    if(query!==lastQuery) {
-      matches=[...points.keys()].filter(p=>p.toLowerCase().includes(query));
+    if(search?.query!==query) {
+      const keys=grouped?[...[...folders.keys()].filter(p=>!expanded.has(p)),...graph.keys()]:[...points.keys()];
+      const matches=keys.filter(p=>p.toLowerCase().includes(query));
       matches.sort((a,b)=>Number(b.toLowerCase()===query)-Number(a.toLowerCase()===query));
-      cursor=0;
-      lastQuery=query;
+      search={query,matches,cursor:0};
     }
-    $("match").textContent=matches.length?(cursor+1)+" of "+matches.length:"No matches";
-    if(!matches.length) return;
+    const {matches,cursor}=search;
+    if(!matches.length) {
+      $("match").textContent="No matches";
+      return;
+    }
     const path=matches[cursor];
-    cursor=(cursor+1)%matches.length;
-    zoom(1,points.get(path));
-    nodes.get(path).focus({preventScroll:true});
-    frame.scrollIntoView({block:"nearest"});
+    search.cursor=(cursor+1)%matches.length;
+    if(!points.has(path) && graph.has(path)) {
+      expanded.add(Scope.directory(path));
+      const original=$("findNode").value;
+      overview(true,true,expanded,path,search);
+      $("findNode").value=original;
+    } else {
+      reveal(points.has(path)?path:folders.get(path).files[0]);
+    }
+    $("match").textContent=(cursor+1)+" of "+matches.length;
   };
   $("more").onclick=()=>zoom(1.5);
   $("less").onclick=()=>zoom(1/1.5);
   $("fit").onclick=()=>zoom(0);
   zoom(0);
   trace();
+  mapNavigator=attachNavigator(frame,points,width,height,loops,make,()=>scale,zoom);
+  if(focusPath) reveal(focusPath);
 }
 $("allFiles").onclick=()=>overview(true);
 $("group").onclick=()=>overview(true,$("group").getAttribute("aria-pressed")!=="true");
