@@ -396,8 +396,9 @@ function showHome(active) {
     $("actions").append($("open"),$("demo"));
     $("resume").hidden=!project;
     if(project) $("resume").textContent="Resume "+project.name+" →";
-    $("welcome").append($("notice"));
-    $("greeting").focus();
+    $("resume").after($("notice"));
+    $("greeting").focus({preventScroll:true});
+    window.scrollTo(0,0);
   } else {
     $("folder").before($("demo"),$("open"));
     $("explorer").querySelector(".workspace").before($("notice"));
@@ -425,8 +426,8 @@ function display(data,result,keep=false) {
   if(!$("welcome").hidden) showHome(false);
   $("tag").textContent=data.demo?"DEMO":"LOCAL";
   const count=nodes.reduce((n,f)=>n+f.imports.length,0);
-  $("status").textContent=nodes.length+" files · "+count+(count===1?" connection":" connections")+" · "+data.aliases.length+" alias rules";
-  $("config").textContent=data.warning || (data.aliases.length ? data.aliases.length+" alias rules from root tsconfig.json" : "Add compilerOptions.paths to a root tsconfig.json to resolve aliases.");
+  $("status").textContent=nodes.length+" files · "+count+(count===1?" connection":" connections")+" · "+data.aliases.length+(data.aliases.length===1?" alias rule":" alias rules");
+  $("config").textContent=data.warning || (data.aliases.length ? data.aliases.length+(data.aliases.length===1?" alias rule":" alias rules")+" from root tsconfig.json" : "Add compilerOptions.paths to a root tsconfig.json to resolve aliases.");
   $("notice").textContent=data.warning || "";
   $("issueCount").textContent=missing+" unresolved references";
   $("dirs").value=data.directories.join("\n");
@@ -489,9 +490,13 @@ $("folder").onchange=async e=>{
   const id=nextScan();
   const entries=Array.from(e.target.files);
   e.target.value="";
+  return readProject(entries,id);
+};
+const skipped=/(^|\/)(node_modules|\.git|dist|build|vendor|coverage|\.next)\//;
+async function readProject(entries,id) {
   const relative=f=>f.webkitRelativePath.split("/").slice(1).join("/");
   const config=entries.find(f=>relative(f)==="tsconfig.json");
-  const files=entries.filter(f=>Scope.supported.test(f.name)&&!/(^|\/)(node_modules|\.git|dist|build|vendor|coverage|\.next)\//.test(relative(f)));
+  const files=entries.filter(f=>Scope.supported.test(f.name)&&!skipped.test(relative(f)));
   if(!files.length || files.length>2000 || files.reduce((s,f)=>s+f.size,config?.size||0)>25000000) {
     $("notice").textContent="Choose 1–2,000 source files within 25 MB including tsconfig.json. Map unchanged.";
     return;
@@ -515,12 +520,62 @@ $("folder").onchange=async e=>{
     if(id===version) $("notice").textContent="Could not read or analyze this folder. Check access and try again.";
   }
 };
-$("open").onclick=()=>$("folder").click();
+$("open").onclick=$("dropZone").onclick=()=>$("folder").click();
+const drop=$("dropZone");
+drop.ondragover=e=>{
+  e.preventDefault();
+  drop.classList.add("dragging");
+};
+drop.ondragleave=()=>drop.classList.remove("dragging");
+drop.ondrop=async e=>{
+  e.preventDefault();
+  drop.classList.remove("dragging");
+  const id=nextScan();
+  const items=e.dataTransfer.items;
+  const root=items.length===1 && items[0].webkitGetAsEntry?.();
+  if(!root?.isDirectory) {
+    $("notice").textContent="Drop one project folder, or choose Open folder.";
+    return;
+  }
+  $("notice").textContent="Finding source files…";
+  const entries=[], directories=[root];
+  let size=0,count=0;
+  try {
+    // Browsers can split a directory across multiple readEntries calls.
+    for(const dir of directories) {
+      const reader=dir.createReader();
+      while(id===version) {
+        const batch=await new Promise((ok,fail)=>reader.readEntries(ok,fail));
+        if(!batch.length) break;
+        for(const entry of batch) {
+          if(id!==version) return;
+          const relative=entry.fullPath.slice(root.fullPath.length+1);
+          if(entry.isDirectory) {
+            if(!skipped.test(relative+"/")) directories.push(entry);
+            continue;
+          }
+          if(!entry.isFile || (!Scope.supported.test(entry.name)&&relative!=="tsconfig.json")) continue;
+          const file=await new Promise((ok,fail)=>entry.file(ok,fail));
+          if(id!==version) return;
+          size+=file.size;
+          if(relative!=="tsconfig.json") count++;
+          if(count>2000 || size>25000000) {
+            $("notice").textContent="Choose a smaller folder (2,000 source files and 25 MB maximum).";
+            return;
+          }
+          entries.push({name:file.name,size:file.size,webkitRelativePath:root.name+"/"+relative,text:()=>file.text()});
+        }
+      }
+    }
+    if(id===version) await readProject(entries,id);
+  } catch {
+    if(id===version) $("notice").textContent="Could not read the dropped folder. Try Open folder.";
+  }
+};
 $("search").oninput=list;
 $("save").onclick=()=>download(new Blob([JSON.stringify([...graph.values()],null,2)],{type:"application/json"}),"reposcope.json");
-$("demo").onclick=()=>{
-  nextScan();
-  const files=new Map([
+function demoFiles() {
+  return new Map([
     ["src/cart.ts",'import { money } from "./lib/money";\nimport { tax } from "./lib/tax";\nexport const total = n => money(n + tax(n));'],
     ["src/lib/money.ts","export const money = n => n.toFixed(2);"],
     ["src/lib/tax.ts","export const tax = n => n * 0.19;"],
@@ -529,7 +584,91 @@ $("demo").onclick=()=>{
     ["tests/cart.test.ts",'import { total } from "../src/cart";'],
     ["src/main.tsx",'import "./pages/Checkout";\nimport "./pages/Basket";']
   ]);
+}
+$("demo").onclick=()=>{
+  nextScan();
+  const files=demoFiles();
   display({name:"orbit-store",demo:true,files,aliases:[],directories:[]},Scope.analyze(files));
 };
-if(new URLSearchParams(location.search).get("view")==="home") showHome(true);
+
+// The miniature is a six-file slice of the same sample used in the explorer.
+function setupPreview() {
+  const files=demoFiles();
+  files.delete("src/main.tsx");
+  const sample=Scope.analyze(files);
+  const center=sample.get("src/cart.ts");
+  const order=[...center.users,...center.imports,center.path];
+  const positions=[[17,19.33],[17,50],[17,80.67],[83,33],[83,67],[50,50]];
+  const paths=$("mini").querySelectorAll("path");
+  let active;
+  function highlight(path) {
+    active=path;
+    const file=sample.get(path);
+    for(const [i,key] of order.entries()) {
+      const direction=file.users.includes(key)?"in":file.imports.includes(key)?"out":"";
+      buttons[i].className=direction;
+      buttons[i].setAttribute("aria-pressed",String(key===path));
+      if(paths[i]) {
+        const connected=path===center.path||key===path;
+        const outgoing=path===center.path?i>=center.users.length:i<center.users.length;
+        paths[i].setAttribute("class",connected?(outgoing?"out":"active"):"");
+      }
+    }
+    const n=file.users.length;
+    $("summary").textContent=n+" direct "+(n===1?"dependent":"dependents")+" · "+file.imports.length+(file.imports.length===1?" import":" imports");
+  }
+  const buttons=order.map((path,i)=>{
+    const b=document.createElement("button");
+    b.textContent=path.split("/").pop();
+    b.title=path;
+    b.style.left=positions[i][0]+"%";
+    b.style.top=positions[i][1]+"%";
+    b.onclick=()=>highlight(path);
+    $("mini").append(b);
+    return b;
+  });
+  highlight(center.path);
+  $("explore").onclick=()=>{
+    $("demo").click();
+    select(active);
+  };
+}
+setupPreview();
+
+const icons=[
+  "M4 5h6v5H4z M14 14h6v5h-6z M7 10v6h7",
+  "M3 12h17m-6-6 6 6-6 6M4 6h4M4 18h4",
+  "M20 10a8 8 0 0 0-14-4L4 9m0-5v5h5M4 14a8 8 0 0 0 14 4l2-3m0 5v-5h-5",
+  "M4 20V11M12 20V4M20 20v-6",
+  "M16 16l5 5M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0M10 6v5m0 3v.1",
+  "M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"
+];
+document.querySelectorAll("#features article").forEach((card,i)=>{
+  const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("aria-hidden","true");
+  const path=document.createElementNS(svg.namespaceURI,"path");
+  path.setAttribute("d",icons[i]);
+  svg.append(path);
+  card.prepend(svg);
+});
+
+$("stats").onclick=async()=>{
+  const button=$("stats");
+  button.disabled=true;
+  $("counts").textContent="Loading…";
+  try {
+    const response=await fetch("https://api.github.com/repos/17afzl/RepoScope",
+      {credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(8000)});
+    if(!response.ok) throw Error();
+    const {stargazers_count:stars,forks_count:forks}=await response.json();
+    if(!Number.isInteger(stars)||!Number.isInteger(forks)) throw Error();
+    $("counts").textContent=stars+(stars===1?" star":" stars")+" · "+forks+(forks===1?" fork":" forks");
+    button.hidden=true;
+  } catch {
+    $("counts").textContent="Stats unavailable. Try again when online.";
+    button.disabled=false;
+  }
+};
+if(new URLSearchParams(location.search).get("view")!=="demo") showHome(true);
 else $("demo").click();

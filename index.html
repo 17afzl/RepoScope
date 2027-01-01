@@ -15,11 +15,64 @@
 <input hidden id="folder" type="file" webkitdirectory multiple></header>
 <main>
 <div id="welcome" hidden>
-  <h1 tabindex="-1" id="greeting">Welcome to RepoScope</h1>
-  <p>Explore how your files connect and see what a change could affect.</p>
-  <div id="actions"></div>
-  <p>JavaScript, TypeScript, C, C++ and CUDA<br>Files stay in your browser.</p>
-  <button id="resume"></button>
+  <div class="hero">
+    <div class="intro">
+      <div class="kicker">Source code explorer</div>
+      <h1 tabindex="-1" id="greeting">See what depends<br>on <em>your code.</em></h1>
+      <p>Trace imports, spot circular dependencies and find the files and tests a change could affect.</p>
+      <div id="actions"></div>
+      <button id="dropZone">Drop a project folder here <span>or browse</span></button>
+      <button id="resume" hidden></button>
+    </div>
+    <div class="sample">
+      <div class="sampleBar"><b>orbit-store</b><span>Interactive example</span></div>
+      <div id="mini" role="group" aria-label="Select a sample file to trace its direct connections">
+        <svg viewBox="0 0 600 300" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M170 58 C228 58 196 150 232 150"/>
+          <path d="M170 150 H232"/>
+          <path d="M170 242 C228 242 196 150 232 150"/>
+          <path d="M368 150 C407 150 390 99 430 99"/>
+          <path d="M368 150 C407 150 390 201 430 201"/>
+        </svg>
+      </div>
+      <div class="sampleBar"><output id="summary"></output><button id="explore">Explore ↗</button></div>
+    </div>
+  </div>
+  <div class="languages"><span>Supported languages</span><b><i>JS</i>JavaScript</b><b><i>TS</i>TypeScript</b><b><i>C</i>C</b><b><i>++</i>C++</b><b><i>CU</i>CUDA</b></div>
+  <div class="block">
+    <h2>How it works</h2>
+    <ol class="tiles">
+      <li><h3>Open a folder</h3>Choose a project root or try the sample store.</li>
+      <li><h3>Scan the source</h3>RepoScope reads local imports and headers in your browser.</li>
+      <li><h3>Follow a connection</h3>Select a file to see who uses it and what it imports.</li>
+    </ol>
+  </div>
+  <div class="block">
+    <h2>What you can explore</h2>
+    <div class="tiles" id="features">
+      <article><h3>Dependency map</h3>Switch between a single file, all files and folders.</article>
+      <article><h3>Change impact</h3>Trace a shortest path from a dependent back to your file.</article>
+      <article><h3>Circular imports</h3>Find loops highlighted in coral on the map.</article>
+      <article><h3>Project statistics</h3>Count files, lines, connections and isolated files.</article>
+      <article><h3>Missing references</h3>Search unresolved imports and jump to their source.</article>
+      <article><h3>Exports</h3>Save a diagram as SVG or PNG, or the graph as JSON.</article>
+    </div>
+  </div>
+  <div class="privacyNote"><h2>Your code stays on your device.</h2><p>No uploads or account required. For offline use, download the source and open index.html.</p></div>
+  <footer>
+    <div class="community"><b>Open source · MIT</b>
+      <a href="https://github.com/17afzl/RepoScope/releases/latest">Latest release</a>
+      <a href="https://github.com/17afzl/RepoScope/issues?q=is%3Aopen+label%3A%22good+first+issue%22">Good first issues</a>
+      <button id="stats">Load GitHub stats</button><output id="counts"></output>
+      <a class="github" href="https://github.com/17afzl/RepoScope" target="_blank" rel="noopener noreferrer">☆ Star on GitHub</a>
+    </div>
+    <nav aria-label="Project resources"><span>Built by Muhammed Afsal</span>
+      <a href="https://github.com/17afzl/RepoScope#readme">Documentation</a>
+      <a href="https://github.com/17afzl/RepoScope/issues/new?labels=bug">Report a bug</a>
+      <a href="https://github.com/17afzl/RepoScope/issues/new?labels=enhancement">Request a feature</a>
+      <a href="https://github.com/17afzl/RepoScope#contributing">Contribute</a>
+    </nav>
+  </footer>
 </div>
 <div id="explorer">
 <div class="row"><h1 tabindex="-1" id="name"></h1><span id="tag"></span><button id="save">↓ Export JSON</button></div>

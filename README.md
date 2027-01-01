@@ -52,10 +52,12 @@ cd RepoScope
 
 Open `index.html` in a recent Chrome or Edge browser. No build step, package installation, or server is required.
 
-- Choose **Open folder** and select a project root. The browser may call this an upload. RepoScope reads the files in memory and sends no source code to a server.
+- Drop a project folder onto the homepage or choose **Open folder** and select a project root. The browser may call this an upload. RepoScope reads the files in memory and sends no source code to a server.
 - Search by path to distinguish files with identical names. Select a result or use **Enter** or **Space** on a focused map node.
 - Choose **Export JSON** to save the full graph as `reposcope.json`. It includes paths, line counts, imports, reverse links, and unresolved references. Review private filenames before sharing.
-- Choose **Demo** to return to the sample store.
+- Select a file in the homepage preview and choose **Explore** to open it in the full sample map. Choose **Demo** to start fresh, or open `index.html?view=demo` directly.
+
+**Load GitHub stats** requests public star and fork counts from GitHub. It sends no project data. The preview and folder analysis work offline.
 
 ## Configure resolution
 
