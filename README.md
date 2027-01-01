@@ -153,6 +153,14 @@ Phase 4 focuses on reading and navigating large dependency maps.
 
 ## Contributing
 
+### Your first contribution
+
+[Browse open beginner issues](https://github.com/17afzl/RepoScope/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). Each issue lists the file to edit and how to check your change. You can start with documentation, a test, or a small interface fix.
+
+1. Check the comments for work in progress. Leave a comment if you plan to take the issue.
+2. Follow the setup below. For interface changes, open `index.html` in your browser and try the example in the issue.
+3. Link your pull request with `Fixes #N`, replacing `N` with the issue number. Describe what you checked.
+
 ### Report an issue
 
 [Open an issue](https://github.com/17afzl/RepoScope/issues/new) with your browser version, steps to reproduce, and expected and actual results. For a missed dependency, include the smallest example that shows the file paths and import statement. Replace sensitive names and code with fictional equivalents.
