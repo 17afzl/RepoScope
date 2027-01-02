@@ -8,7 +8,7 @@ function button(label,path) {
   return b;
 }
 function list() {
-  const query=$("search").value.toLowerCase();
+  const query=$("search").value.trim().toLowerCase();
   const items=[];
   for(const path of graph.keys()) {
     if(!path.toLowerCase().includes(query)) continue;
